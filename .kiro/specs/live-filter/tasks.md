@@ -19,7 +19,7 @@
   - Requirements: 6
   - Done when npm test, npm run typecheck and npm run build pass, and each listed property has a fast-check test named with its number that uses numRuns 200.
 
-- [ ] 4. Filter shader and LiveFilter mode with camera handling
+- [x] 4. Filter shader and LiveFilter mode with camera handling
   - Create: src/filter/filter-shader.ts (filterVertexShader, filterFragmentShader), src/modes/live-filter.ts (FilterHooks, startFilter, getLastCapture)
   - Properties: none
   - Requirements: 2, 3, 4, 5, 7, 8, 9, 10
