@@ -1,7 +1,8 @@
 {
   "type": "module",
   "dependencies": {
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "@huggingface/transformers": "4.3.2"
   },
   "devDependencies": {
     "@types/three": "0.187.0",

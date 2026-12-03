@@ -133,8 +133,10 @@ export function startFilter(
             setTimeout(() => hooks.notice(''), 3000);
             break;
           case 'data':
+            // Handle transferred buffer
+            const dataArray = msg.data instanceof Uint8Array ? msg.data : new Uint8Array(msg.data);
             depthTexture = new DataTexture(
-              new Uint8Array(msg.data),
+              dataArray,
               msg.width,
               msg.height,
               RedFormat,
@@ -158,6 +160,9 @@ export function startFilter(
             break;
         }
       };
+
+      // Initialize the depth worker by sending 'init' to load the model
+      depthWorker.postMessage('init');
 
       stopDepthWorkerFn = () => {
         depthWorker?.terminate();

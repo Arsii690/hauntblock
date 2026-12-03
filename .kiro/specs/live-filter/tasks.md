@@ -31,7 +31,7 @@
   - Requirements: 7, 8, 9, 11
   - Done when npm test, npm run typecheck and npm run build pass. The sliders update the filter immediately. Pinch changes block size. Capture downloads hauntblock-filter.png. All buttons are at least 48 by 48 px with visible text labels.
 
-- [ ] 6. Depth worker and integration
+- [x] 6. Depth worker and integration
   - Create: src/filter/depth-worker.ts (the module Web Worker that loads pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', { device: 'webgpu', dtype: 'fp16' }) and processes ImageBitmap messages)
   - Update: src/modes/live-filter.ts (create the worker when navigator.gpu exists, send downscaled frames using the depth scheduler, upload depth data to uDepth, handle loading, ready, error messages, show notices), package.json (add @huggingface/transformers 4.3.2 to dependencies)
   - Properties: none
