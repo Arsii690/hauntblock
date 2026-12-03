@@ -1,5 +1,7 @@
 # Design: Stage 1 Block Building
 
+**Note: This spec describes stage 1, which included live room AR (WebXR immersive-ar). Live room AR was removed by the owner's pivot. The sections on live mode (src/modes/ar.ts, the Live mode flow, AR-related HUD elements and notices) describe features that were removed. The product now has a home screen with three parts: Live filter (camera restyled into blocks, see the live-filter spec), Photo world (coming later) and Build anywhere (the Play Anywhere mode described here, now called Build anywhere).**
+
 ## Overview
 
 Hauntblock Stage 1 is a spooky-cozy augmented-reality block-building experience that runs entirely in the browser. Players build structures with blocks in their real room through their phone's camera, and anyone can explore the same build on any laptop or phone using mouse or touch controls.
@@ -239,6 +241,8 @@ Auto-save key in localStorage: `hauntblock.build.v1`.
 
 ## Modes and startup
 
+**Note: The sections on src/modes/ar.ts, src/main.ts AR code and the Live mode flow describe features that were removed by the owner's pivot.**
+
 Only one mode runs at a time. main.ts creates one Group named content that holds blocks.group and the unpick effect object, and both modes draw it. Blocks are drawn relative to content, so in live mode the matrix of content is the grid pose.
 
 ### src/modes/viewer.ts
@@ -260,6 +264,8 @@ export function startViewer(renderer: WebGLRenderer, content: Group, hooks: Mode
 
 ### src/modes/ar.ts
 
+**Note: This section describes src/modes/ar.ts, which was removed by the owner's pivot.**
+
 ```typescript
 export function startAr(renderer: WebGLRenderer, session: XRSession, overlay: HTMLElement,
   content: Group, hooks: ModeHooks, onEnd: () => void): Promise<void>;
@@ -268,6 +274,8 @@ export function startAr(renderer: WebGLRenderer, session: XRSession, overlay: HT
 ```
 
 ### src/main.ts
+
+**Note: This section includes AR code that was removed by the owner's pivot.**
 
 - Creates the one renderer (Live mode flow, step 2) and appends renderer.domElement to #app. Creates one BlockWorld, the materials with createBlockMaterials(Math.random), one BlocksMesh, one UnpickEffect, the content Group and the HUD with createHud. The selected type starts at 0 and the tool at 'build'.
 - Loads the build once at startup: localStorage.getItem('hauntblock.build.v1') inside try/catch. If it returns null or throws, call world.replaceAll(sampleBuild()). If parseSave fails, load the sample build and show the unreadable save notice. A saved build that is empty stays empty. Then call blocks.sync(world.blocks()).
@@ -280,6 +288,8 @@ export function startAr(renderer: WebGLRenderer, session: XRSession, overlay: HT
 - Open file: if file.size is over 200000, show the too-large notice without reading the file. Otherwise await file.text() and call parseSave: on success call world.replaceAll(result.blocks), sync and auto-save; on failure show the notice for the reason.
 
 ## Live mode flow
+
+**Note: This section describes live room AR (WebXR immersive-ar), which was removed by the owner's pivot.**
 
 1. The "Build in your room" handler calls navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test'], optionalFeatures: ['anchors', 'dom-overlay', 'plane-detection', 'light-estimation'], domOverlay: { root: overlay } }) as its first statement, before any await, because the request needs the tap's user activation. overlay is the #overlay element. plane-detection and light-estimation are requested but not used in stage 1: write no code for them.
 2. The one renderer is new WebGLRenderer({ antialias: true, alpha: true }), followed by renderer.xr.enabled = true. WebGLRenderer has no xr constructor option.
@@ -311,6 +321,8 @@ export function startAr(renderer: WebGLRenderer, session: XRSession, overlay: HT
 6. Play Anywhere shows no ghost block and no aiming loop.
 
 ## Interface
+
+**Note: The HUD sections on 'start' mode with "Build in your room", 'ar' mode, the aiming loop, Exit AR, onStartAr, onExplore, onExitAr and AR-related notices describe features that were removed by the owner's pivot.**
 
 The HUD is plain DOM and CSS that hud.ts builds inside #overlay. In live mode #overlay is the DOM overlay root; in Play Anywhere it sits over the canvas.
 
@@ -368,6 +380,8 @@ Styles:
 
 Notices (exact text):
 
+**Note: Notices marked with an asterisk describe live room AR, which was removed by the owner's pivot.**
+
 | Case | Text |
 |------|------|
 | place returns 'full' | The build is full (3,000 blocks) |
@@ -375,10 +389,10 @@ Notices (exact text):
 | place returns 'occupied' | Something is already there. |
 | Undo with an empty history | Nothing to undo. |
 | Clear removed blocks | Cleared. Undo brings it back. |
-| live mode, no surface found yet | Move your phone slowly to find a surface |
-| live mode, tracking lost | Move your phone slowly to find the room again |
-| immersive-ar not supported | AR is not available here. Live mode needs Chrome on an ARCore Android phone, over HTTPS. |
-| AR could not start | Could not start AR. You can still explore without AR. |
+| *live mode, no surface found yet | Move your phone slowly to find a surface |
+| *live mode, tracking lost | Move your phone slowly to find the room again |
+| *immersive-ar not supported | AR is not available here. Live mode needs Chrome on an ARCore Android phone, over HTTPS. |
+| *AR could not start | Could not start AR. You can still explore without AR. |
 | auto-save failed | Could not save on this device. |
 | saved build unreadable | Your saved build could not be read, so here is the sample build. |
 | file too-large | That file is too big to be a Hauntblock build. |
@@ -444,6 +458,8 @@ export class UnpickEffect {
 object holds one LineSegments(EdgesGeometry(BoxGeometry(0.1, 0.1, 0.1)), LineBasicMaterial({ color: '#4DFFC3' })) and one box Mesh that uses transparent clones of the five block materials (the clone for the given type). start() moves object to cellCenter(cell), resets scale and opacity to 1 and shows it. From 0 to 120 ms the thread runs around the edges: line.geometry.setDrawRange(0, 2 * Math.floor(12 * progress)), where progress is the elapsed time divided by 120 ms. From 120 to 300 ms the box scales from 1 to 0 and its opacity goes from 1 to 0. After 300 ms object is hidden. If matchMedia('(prefers-reduced-motion: reduce)').matches, start() does nothing. The block is removed from the world at tap time, before the effect plays. Undo and Clear do not animate.
 
 ### Ghost block
+
+**Note: This section describes the ghost block in live room AR, which was removed by the owner's pivot.**
 
 ar.ts creates one Mesh(BoxGeometry(0.102, 0.102, 0.102), MeshBasicMaterial({ color: '#4DFFC3', transparent: true, opacity: 0.35, depthWrite: false })) as a child of content (Live mode flow).
 

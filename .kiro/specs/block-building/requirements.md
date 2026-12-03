@@ -1,8 +1,12 @@
 # Introduction
 
+**Note: This spec describes stage 1, which included live room AR (WebXR immersive-ar). Live room AR was removed by the owner's pivot. It only worked on some Android phones. The product now has a home screen with three parts: Live filter (camera restyled into blocks), Photo world (coming later) and Build anywhere (the Play Anywhere mode described here).**
+
 Hauntblock stage 1 lets players place blocks in their real room using AR, or explore and build in a normal 3D view. Players add blocks on surfaces or on existing blocks, remove blocks, save their build, and switch between live mode (AR) and Play Anywhere.
 
 # Glossary
+
+**Note: Glossary entries related to live room AR (Anchor, Aiming loop, Grid, Live mode, Surface) describe features that were removed by the owner's pivot.**
 
 - **Anchor**: a fixed point in the real world that keeps the grid stable when the player moves their phone.
 - **Aiming loop**: a small glowing loop at the centre of the screen used for aiming in live mode.
@@ -20,6 +24,8 @@ Hauntblock stage 1 lets players place blocks in their real room using AR, or exp
 
 ## 1. Start
 
+**Note: This requirement described live room AR, which was removed by the owner's pivot.**
+
 As a player, I want to see clear options when the page loads, so that I know how to begin.
 
 Acceptance criteria:
@@ -31,6 +37,8 @@ Acceptance criteria:
 
 ## 2. Aim
 
+**Note: This requirement described live room AR, which was removed by the owner's pivot.**
+
 As a player, I want to see where blocks will go, so that I can place them accurately.
 
 Acceptance criteria:
@@ -41,6 +49,8 @@ Acceptance criteria:
 4. WHILE live mode runs and nothing is targeted or Unpick mode is on, THE SYSTEM SHALL hide the ghost block.
 
 ## 3. Place on a surface
+
+**Note: This requirement described live room AR, which was removed by the owner's pivot.**
 
 As a player, I want to add the first block on a surface, so that my build begins.
 
@@ -68,6 +78,8 @@ Acceptance criteria:
 2. WHEN the player taps a block while Unpick mode is on, THE SYSTEM SHALL remove only that block and play the unpicking animation.
 
 ## 6. Stay in place
+
+**Note: This requirement described live room AR, which was removed by the owner's pivot.**
 
 As a player, I want my build to stay where I placed it, so that it feels real.
 
