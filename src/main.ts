@@ -9,7 +9,7 @@ import { BlocksMesh } from './scene/blocks-mesh';
 import { UnpickEffect } from './scene/unpick-effect';
 import { createHud, Hud, HudHandlers } from './ui/hud';
 import { startViewer, ModeHooks } from './modes/viewer';
-import { startFilter, FilterHooks } from './modes/live-filter';
+import { startFilter, FilterHooks, setBlockSize, setSpook, captureImage, flipCamera } from './modes/live-filter';
 
 // DOM elements
 const app = document.getElementById('app')!;
@@ -183,18 +183,23 @@ const hud = createHud(overlay, {
     }
   },
   onCapture: () => {
-    // This will be handled by live-filter.ts
-    // For now we just pass through - it will be wired in task 5
+    if (stopFilter) {
+      captureImage(renderer);
+    }
   },
-  onFlip: () => {
-    // This will be handled by live-filter.ts
-    // For now we just pass through - it will be wired in task 5
+  onFlip: async () => {
+    if (stopFilter) {
+      const newStream = await flipCamera();
+      if (newStream) {
+        // Update hooks with new stream info if needed
+      }
+    }
   },
-  onBlockSize: (_value: number) => {
-    // This will be handled by live-filter.ts in task 5
+  onBlockSize: (value: number) => {
+    setBlockSize(value);
   },
-  onSpook: (_value: number) => {
-    // This will be handled by live-filter.ts in task 5
+  onSpook: (value: number) => {
+    setSpook(value);
   },
 });
 

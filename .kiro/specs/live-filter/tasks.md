@@ -25,7 +25,7 @@
   - Requirements: 2, 3, 4, 5, 7, 8, 9, 10
   - Done when npm test, npm run typecheck and npm run build pass. main.ts calls startFilter from the "Live filter" handler. Camera permission denied, no camera found, not HTTPS and other failures show their notices and return to the home screen. The filter renders the camera as stitched blocks. Flip switches cameras and mirrors the front camera. Home stops the camera and returns to the home screen. Do not claim visual checks; the user checks the look in task 6.
 
-- [ ] 5. Filter HUD controls
+- [x] 5. Filter HUD controls
   - Update: src/ui/hud.ts (add Capture, Flip, Home buttons, "Block size" and "Spook" labelled sliders in 'filter' mode), src/ui/hud.css (filter controls layout and slider styles), src/modes/live-filter.ts (wire the sliders to uCell and uStrength, add pinch-to-zoom for block size)
   - Properties: none
   - Requirements: 7, 8, 9, 11

@@ -290,3 +290,97 @@ export function startFilter(
 export function getLastCapture(): Blob | null {
   return filterState?.lastCapture || null;
 }
+
+/**
+ * Sets the block size (cell size in screen pixels).
+ * @param value - Block size from 8 to 40
+ */
+export function setBlockSize(value: number): void {
+  if (filterState) {
+    filterState.material.uniforms.uCell.value = clamp(value, 8, 40);
+  }
+}
+
+/**
+ * Sets the spook (palette grade strength).
+ * @param value - Spook from 0 to 1
+ */
+export function setSpook(value: number): void {
+  if (filterState) {
+    filterState.material.uniforms.uStrength.value = clamp(value, 0, 1);
+  }
+}
+
+/**
+ * Captures the current filter view and triggers download.
+ * Also stores the capture in filterState.lastCapture.
+ * @param renderer - The WebGL renderer to capture from
+ */
+export function captureImage(renderer: WebGLRenderer): void {
+  if (!filterState) return;
+
+  // Render current frame
+  renderer.render(filterState.scene, filterState.camera);
+
+  // Capture to blob
+  renderer.domElement.toBlob((blob) => {
+    if (!blob) return;
+    
+    // Store last capture
+    filterState!.lastCapture = blob;
+
+    // Create download
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.download = 'hauntblock-filter.png';
+    a.href = url;
+    a.click();
+    
+    // Revoke after timeout (Safari needs this)
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, 'image/png');
+}
+
+/**
+ * Flip between front and back camera.
+ * @returns A new MediaStream with the flipped camera, or null if failed
+ */
+export async function flipCamera(): Promise<MediaStream | null> {
+  if (!filterState) return null;
+
+  // Determine new facing mode
+  const newFacingMode = filterState.facingMode === 'environment' ? 'user' : 'environment';
+
+  // Stop current tracks
+  const currentStream = filterState.video.srcObject as MediaStream;
+  if (currentStream) {
+    currentStream.getTracks().forEach(track => track.stop());
+  }
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: newFacingMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    });
+
+    // Update video element
+    filterState.video.srcObject = stream;
+    await filterState.video.play();
+
+    // Update video texture
+    filterState.texture.image = filterState.video;
+    filterState.texture.needsUpdate = true;
+
+    // Update facing mode
+    const videoTrack = stream.getVideoTracks()[0];
+    const settings = videoTrack?.getSettings();
+    filterState.facingMode = (settings?.facingMode === 'user') ? 'user' : 'environment';
+
+    // Update mirror uniform
+    filterState.material.uniforms.uMirror.value = filterState.facingMode === 'user' ? 1 : 0;
+
+    return stream;
+  } catch {
+    return null;
+  }
+}
