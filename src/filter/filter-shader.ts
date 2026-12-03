@@ -85,10 +85,10 @@ void main() {
   
   // Step 2: sample video at cell's quarter points
   vec2 cellMin = cellIndex * cell;
-  vec2 quarter = cell * 0.25;
+  vec2 quarter = vec2(cell * 0.25);
   
   vec2 samplePos1 = screenToVideo(cellMin + quarter);
-  vec2 samplePos2 = screenToVideo(cellMin + vec2(cell * 0.75, quarter));
+  vec2 samplePos2 = screenToVideo(cellMin + vec2(cell * 0.75, quarter.y));
   vec2 samplePos3 = screenToVideo(cellMin + vec2(quarter.x, cell * 0.75));
   vec2 samplePos4 = screenToVideo(cellMin + cell * 0.75);
   
