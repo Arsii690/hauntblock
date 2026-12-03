@@ -7,7 +7,7 @@
   - Requirements: 1
   - Done when npm test, npm run typecheck and npm run build pass, the home screen shows three buttons, "Build anywhere" enters Play Anywhere, and "Photo world, coming soon" is disabled.
 
-- [ ] 2. Pure filter math and property tests
+- [x] 2. Pure filter math and property tests
   - Create: src/filter/filter-math.ts (coverFit, nearestPaletteIndex, cellOf, clamp), tests/filter/filter-math.test.ts
   - Properties: LF1, LF2, LF3, LF4, LF5
   - Requirements: 4, 7
