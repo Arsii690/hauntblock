@@ -9,7 +9,7 @@ import { BlocksMesh } from './scene/blocks-mesh';
 import { UnpickEffect } from './scene/unpick-effect';
 import { createHud, Hud, HudHandlers } from './ui/hud';
 import { startViewer, ModeHooks } from './modes/viewer';
-import { startAr } from './modes/ar';
+import { startFilter, FilterHooks } from './modes/live-filter';
 
 // DOM elements
 const app = document.getElementById('app')!;
@@ -110,67 +110,99 @@ const hud = createHud(overlay, {
       hud.notice('That file is not a Hauntblock build.');
     });
   },
-  onStartAr: async () => {
-    if (!navigator.xr) {
-      hud.notice('Could not start AR. You can still explore without AR.');
-      return;
+  onHome: () => {
+    // Stop the filter if it's running
+    if (stopFilter) {
+      stopFilter();
+      stopFilter = null;
     }
-    try {
-      const session = await navigator.xr.requestSession('immersive-ar', {
-        requiredFeatures: ['hit-test'],
-        optionalFeatures: ['anchors', 'dom-overlay', 'plane-detection', 'light-estimation'],
-        domOverlay: { root: overlay },
-      });
-
-      // Stop viewer before starting AR
-      stopViewer();
-
-      hud.setMode('ar', arSupported);
-
-      // Start AR mode
-      await startAr(
-        renderer,
-        session,
-        overlay,
-        content,
-        {
-          isSolid: (c: Cell) => world.get(c) !== null,
-          tool: () => selectedTool,
-          onTap: handleTap,
-          onFrame: (nowMs) => unpickEffect.update(nowMs),
-          notice: (text) => hud.notice(text),
-          bounds: viewerHooks.bounds,
-        },
-        () => {
-          // On AR end
-          hud.setMode('viewer', arSupported);
-          startViewerMode();
-        }
-      );
-    } catch {
-      hud.notice('Could not start AR. You can still explore without AR.');
-      hud.setMode('viewer', arSupported);
-      startViewerMode();
-    }
+    // Stop viewer
+    stopViewer();
+    hud.setMode('home');
   },
   onExplore: () => {
-    hud.setMode('viewer', arSupported);
-  },
-  onExitAr: () => {
-    // The AR session will end and call onEnd which calls startViewerMode
-    // We need to actually end the session
-    if (currentSession) {
-      currentSession.end();
+    // Stop filter if running
+    if (stopFilter) {
+      stopFilter();
+      stopFilter = null;
     }
+    // Start viewer
+    hud.setMode('viewer');
+    startViewerMode();
+  },
+  onLiveFilter: async () => {
+    // Stop viewer first
+    stopViewer();
+
+    // Check for HTTPS or localhost
+    const isHttps = location.protocol === 'https:';
+    const isLocalhost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+
+    if (!isHttps && !isLocalhost) {
+      hud.notice('Camera needs HTTPS');
+      hud.setMode('home');
+      return;
+    }
+
+    // Try to get camera
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+
+      hud.setMode('filter');
+
+      const filterHooks: FilterHooks = {
+        notice: (text: string) => hud.notice(text),
+        onHome: () => {
+          if (stopFilter) {
+            stopFilter();
+            stopFilter = null;
+          }
+          hud.setMode('home');
+        },
+      };
+
+      stopFilter = startFilter(renderer, overlay, filterHooks, stream);
+    } catch (err) {
+      if (err instanceof DOMException) {
+        if (err.name === 'NotAllowedError') {
+          hud.notice('Camera permission denied');
+        } else if (err.name === 'NotFoundError') {
+          hud.notice('No camera found');
+        } else if (err.name === 'NotSupportedError') {
+          hud.notice('Camera needs HTTPS');
+        } else {
+          hud.notice('Could not start the camera');
+        }
+      } else {
+        hud.notice('Could not start the camera');
+      }
+      hud.setMode('home');
+    }
+  },
+  onCapture: () => {
+    // This will be handled by live-filter.ts
+    // For now we just pass through - it will be wired in task 5
+  },
+  onFlip: () => {
+    // This will be handled by live-filter.ts
+    // For now we just pass through - it will be wired in task 5
+  },
+  onBlockSize: (_value: number) => {
+    // This will be handled by live-filter.ts in task 5
+  },
+  onSpook: (_value: number) => {
+    // This will be handled by live-filter.ts in task 5
   },
 });
 
 // State
 let selectedType: BlockType = 0;
 let selectedTool: Tool = 'build';
-let arSupported = false;
 let stopViewer: () => void = () => {};
-let currentSession: XRSession | null = null;
+let stopFilter: (() => void) | null = null;
 
 // Auto-save function
 function autoSave(): void {
@@ -282,26 +314,8 @@ async function init(): Promise<void> {
   // Load saved build
   loadBuild();
 
-  // Start Play Anywhere initially
-  startViewerMode();
-
-  // Check AR support
-  if (navigator.xr) {
-    try {
-      arSupported = await navigator.xr.isSessionSupported('immersive-ar');
-    } catch {
-      arSupported = false;
-    }
-  } else {
-    arSupported = false;
-  }
-
-  if (arSupported) {
-    hud.setMode('start', true);
-  } else {
-    hud.setMode('viewer', false);
-    hud.notice('AR is not available here. Live mode needs Chrome on an ARCore Android phone, over HTTPS.');
-  }
+  // Show the home screen initially
+  hud.setMode('home');
 
   // Set initial HUD state
   hud.setType(selectedType);

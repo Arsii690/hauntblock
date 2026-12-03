@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] 1. Remove live AR and add the home screen
+- [x] 1. Remove live AR and add the home screen
   - Update: src/main.ts (delete WebXR and AR code, add home mode and onLiveFilter handler), src/ui/hud.ts (add 'home' and 'filter' modes, add onHome, onLiveFilter, onCapture, onFlip, onBlockSize and onSpook to HudHandlers, remove onStartAr, onExplore and onExitAr), src/ui/hud.css (home screen panel and filter controls)
   - Delete: src/modes/ar.ts
   - Properties: none

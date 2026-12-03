@@ -108,8 +108,8 @@
   padding-bottom: calc(16px + env(safe-area-inset-bottom));
 }
 
-/* Start Panel */
-.start-panel {
+/* Home Panel */
+.home-panel {
   position: fixed;
   inset: 0;
   display: flex;
@@ -120,13 +120,13 @@
   padding: 0;
 }
 
-.start-backdrop {
+.home-backdrop {
   position: absolute;
   inset: 0;
   background: rgba(14, 11, 22, 0.7);
 }
 
-.start-content {
+.home-content {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -136,7 +136,7 @@
   max-width: 320px;
 }
 
-.start-title {
+.home-title {
   font-size: 32px;
   font-weight: 700;
   color: var(--bone-white);
@@ -144,24 +144,15 @@
   text-align: center;
 }
 
-.start-ar-btn {
+.home-btn {
   width: 100%;
   font-size: 16px;
   padding: 16px 24px;
 }
 
-.start-content > .btn:not(.start-ar-btn) {
-  width: 100%;
-  font-size: 16px;
-  padding: 16px 24px;
-}
-
-.start-reminder {
-  font-size: 13px;
-  color: var(--bone-white);
-  opacity: 0.8;
-  text-align: center;
-  margin: 0;
+.home-btn.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* Thread Shelf */
@@ -280,6 +271,76 @@
 
 #notice:not(:empty) {
   opacity: 1;
+}
+
+/* Filter Panel */
+.filter-panel {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.filter-controls {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.filter-btn {
+  min-width: 80px;
+}
+
+.filter-sliders {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  padding: 0 16px;
+}
+
+.slider-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.slider-label {
+  font-size: 12px;
+  color: var(--bone-white);
+  text-align: center;
+}
+
+.slider-input {
+  width: 120px;
+  height: 48px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--deep-violet);
+  border-radius: 8px;
+  border: 2px solid var(--ectoplasm-bright);
+}
+
+.slider-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 24px;
+  height: 24px;
+  background: var(--ectoplasm-bright);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.slider-input::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  background: var(--ectoplasm-bright);
+  border-radius: 50%;
+  cursor: pointer;
+  border: none;
 }
 
 /* Aiming Loop */
