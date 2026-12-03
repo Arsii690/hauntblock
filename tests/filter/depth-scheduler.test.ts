@@ -1,17 +1,30 @@
 import { describe, it, expect } from 'vitest';
 import {
-  DepthState,
   initialState,
   shouldRequest,
   markPending,
   markComplete,
   markStopped,
+  DepthState,
 } from '../../src/filter/depth-scheduler';
 import * as fc from 'fast-check';
 
+// Helper functions to create specific states for testing
+function createIdleState(lastRequestTime: number): DepthState {
+  return { kind: 'idle', lastRequestTime };
+}
+
+function createPendingState(requestTime: number): DepthState {
+  return { kind: 'pending', requestTime };
+}
+
+function createStoppedState(): DepthState {
+  return { kind: 'stopped' };
+}
+
 describe('depth-scheduler', () => {
   describe('initialState', () => {
-    it('returns idle state with lastRequestTime at -Infinity', () => {
+    it('returns idle state with -Infinity lastRequestTime', () => {
       const state = initialState();
       expect(state.kind).toBe('idle');
       if (state.kind === 'idle') {
@@ -21,30 +34,30 @@ describe('depth-scheduler', () => {
   });
 
   describe('shouldRequest', () => {
-    it('returns true for idle state after 250ms', () => {
-      const state: DepthState = { kind: 'idle', lastRequestTime: 0 };
+    it('returns true when idle and 250ms have passed', () => {
+      const state = createIdleState(0);
       expect(shouldRequest(state, 251)).toBe(true);
     });
 
-    it('returns false for idle state before 250ms', () => {
-      const state: DepthState = { kind: 'idle', lastRequestTime: 0 };
+    it('returns false when idle but less than 250ms have passed', () => {
+      const state = createIdleState(0);
       expect(shouldRequest(state, 249)).toBe(false);
     });
 
-    it('returns false for pending state', () => {
-      const state: DepthState = { kind: 'pending', requestTime: 0 };
-      expect(shouldRequest(state, 1000)).toBe(false);
+    it('returns false when state is pending', () => {
+      const state = createPendingState(100);
+      expect(shouldRequest(state, 500)).toBe(false);
     });
 
-    it('returns false for stopped state', () => {
-      const state: DepthState = { kind: 'stopped' };
+    it('returns false when state is stopped', () => {
+      const state = createStoppedState();
       expect(shouldRequest(state, 1000)).toBe(false);
     });
   });
 
   describe('markPending', () => {
     it('transitions from idle to pending', () => {
-      const state: DepthState = { kind: 'idle', lastRequestTime: 0 };
+      const state = initialState();
       const newState = markPending(state, 100);
       expect(newState.kind).toBe('pending');
       if (newState.kind === 'pending') {
@@ -52,47 +65,47 @@ describe('depth-scheduler', () => {
       }
     });
 
-    it('stays the same for pending state', () => {
-      const state: DepthState = { kind: 'pending', requestTime: 0 };
-      const newState = markPending(state, 100);
-      expect(newState.kind).toBe('pending');
+    it('returns unchanged state when already pending', () => {
+      const state = createPendingState(100);
+      const newState = markPending(state, 200);
+      expect(newState).toBe(state);
     });
 
-    it('stays the same for stopped state', () => {
-      const state: DepthState = { kind: 'stopped' };
-      const newState = markPending(state, 100);
-      expect(newState.kind).toBe('stopped');
+    it('returns unchanged state when stopped', () => {
+      const state = createStoppedState();
+      const newState = markPending(state, 200);
+      expect(newState).toBe(state);
     });
   });
 
   describe('markComplete', () => {
-    it('transitions from pending to idle', () => {
-      const state: DepthState = { kind: 'pending', requestTime: 0 };
-      const newState = markComplete(state, 100);
+    it('transitions from pending to idle with updated time', () => {
+      const state = createPendingState(100);
+      const newState = markComplete(state, 300);
       expect(newState.kind).toBe('idle');
       if (newState.kind === 'idle') {
-        expect(newState.lastRequestTime).toBe(100);
+        expect(newState.lastRequestTime).toBe(300);
       }
     });
 
-    it('stays the same for idle state', () => {
-      const state: DepthState = { kind: 'idle', lastRequestTime: 0 };
-      const newState = markComplete(state, 100);
-      expect(newState.kind).toBe('idle');
+    it('returns unchanged state when idle', () => {
+      const state = createIdleState(100);
+      const newState = markComplete(state, 300);
+      expect(newState).toBe(state);
     });
 
-    it('stays the same for stopped state', () => {
-      const state: DepthState = { kind: 'stopped' };
-      const newState = markComplete(state, 100);
-      expect(newState.kind).toBe('stopped');
+    it('returns unchanged state when stopped', () => {
+      const state = createStoppedState();
+      const newState = markComplete(state, 300);
+      expect(newState).toBe(state);
     });
   });
 
   describe('markStopped', () => {
-    it('always returns stopped state', () => {
-      expect(markStopped({ kind: 'idle', lastRequestTime: 0 }).kind).toBe('stopped');
-      expect(markStopped({ kind: 'pending', requestTime: 0 }).kind).toBe('stopped');
-      expect(markStopped({ kind: 'stopped' }).kind).toBe('stopped');
+    it('returns stopped state regardless of input', () => {
+      expect(markStopped(initialState()).kind).toBe('stopped');
+      expect(markStopped(createPendingState(100)).kind).toBe('stopped');
+      expect(markStopped(createStoppedState()).kind).toBe('stopped');
     });
   });
 });
@@ -104,26 +117,44 @@ describe('LF6: depth scheduler never allows two pending requests', () => {
     () => {
       fc.assert(
         fc.property(
-          fc.nat(),
-          fc.nat(),
-          fc.nat(),
-          (initialLastRequest, t1, t2) => {
-            // Start from any initial state
-            let state: DepthState = { kind: 'idle', lastRequestTime: initialLastRequest };
-
-            // Apply a sequence of operations
-            // First, try to request at t1
-            if (shouldRequest(state, t1)) {
-              state = markPending(state, t1);
+          fc.integer({ min: 0 }),
+          fc.array(
+            fc.oneof(
+              fc.record({ type: fc.constant('shouldRequest'), time: fc.integer({ min: 0 }) }),
+              fc.record({ type: fc.constant('markPending'), time: fc.integer({ min: 0 }) }),
+              fc.record({ type: fc.constant('markComplete'), time: fc.integer({ min: 0 }) }),
+              fc.record({ type: fc.constant('markStopped'), time: fc.integer({ min: 0 }) })
+            ),
+            { minLength: 1, maxLength: 50 }
+          ),
+          (startTime, ops) => {
+            let state: DepthState = initialState();
+            // Start with a request so lastRequestTime is set
+            if (ops.length > 0) {
+              state = markPending(state, startTime);
+              state = markComplete(state, startTime + 300);
             }
 
-            // Then try to request at t2 while still pending
-            // This should never be allowed
-            const canRequestWhilePending = shouldRequest(state, t2);
+            for (const op of ops) {
+              const opTime = 'time' in op ? (op as { time: number }).time : 0;
 
-            // If we're pending, shouldRequest should return false
-            if (state.kind === 'pending') {
-              expect(canRequestWhilePending).toBe(false);
+              if (op.type === 'shouldRequest') {
+                // Should never request while pending
+                if (state.kind === 'pending') {
+                  expect(shouldRequest(state, opTime)).toBe(false);
+                }
+              } else if (op.type === 'markPending') {
+                state = markPending(state, opTime);
+              } else if (op.type === 'markComplete') {
+                state = markComplete(state, opTime);
+              } else if (op.type === 'markStopped') {
+                state = markStopped(state);
+              }
+
+              // After any operation, if state is pending, shouldRequest should be false
+              if (state.kind === 'pending') {
+                expect(shouldRequest(state, opTime + 1000)).toBe(false);
+              }
             }
           }
         ),
@@ -139,22 +170,27 @@ describe('LF7: depth scheduler respects the 250 ms interval', () => {
     () => {
       fc.assert(
         fc.property(
-          fc.nat(),
-          fc.nat(),
-          fc.nat({ max: 248 }), // Gap less than 250ms (t2 < t1 + 250)
-          (requestTime, completionTime, gap) => {
-            // Start from a pending state (meaning a request was made)
-            let state: DepthState = { kind: 'pending', requestTime };
+          fc.integer({ min: 0, max: 10000 }),
+          fc.integer({ min: 1, max: 1000 }),
+          (t1, interval) => {
+            // Start with idle state
+            let state: DepthState = initialState();
 
-            // Mark the request as complete at completionTime
-            state = markComplete(state, completionTime);
+            // Make a request and complete it at time t1
+            state = markPending(state, t1);
+            state = markComplete(state, t1);
 
-            // Now try to request again after a gap less than 250ms
-            const newRequestTime = completionTime + gap;
-            const canRequest = shouldRequest(state, newRequestTime);
+            // Test various times after completion
+            const t2 = t1 + interval;
+            const shouldAllow = interval >= 250;
 
-            // Should return false because gap < 250ms
-            expect(canRequest).toBe(false);
+            // If interval >= 250ms, shouldRequest should return true
+            // If interval < 250ms, shouldRequest should return false
+            if (shouldAllow) {
+              expect(shouldRequest(state, t2)).toBe(true);
+            } else {
+              expect(shouldRequest(state, t2)).toBe(false);
+            }
           }
         ),
         { numRuns: 200 }

@@ -13,7 +13,7 @@
   - Requirements: 4, 7
   - Done when npm test, npm run typecheck and npm run build pass, and each listed property has a fast-check test named with its number (for example "LF1: ...") that uses numRuns 200.
 
-- [ ] 3. Depth scheduler and property tests
+- [x] 3. Depth scheduler and property tests
   - Create: src/filter/depth-scheduler.ts (DepthState, initialState, shouldRequest, markPending, markComplete, markStopped), tests/filter/depth-scheduler.test.ts
   - Properties: LF6, LF7
   - Requirements: 6

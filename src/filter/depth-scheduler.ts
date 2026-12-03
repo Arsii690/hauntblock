@@ -1,6 +1,6 @@
 /**
- * Depth scheduler for managing depth estimation requests.
- * Ensures at most one request is in flight and respects the 250ms interval.
+ * Pure depth scheduler for managing depth estimation requests.
+ * Controls timing and state of depth estimation to avoid overwhelming the worker.
  */
 
 export type DepthState =
@@ -10,17 +10,17 @@ export type DepthState =
 
 /**
  * Creates the initial depth scheduler state.
- * @returns Initial idle state with lastRequestTime at negative infinity
+ * @returns Initial idle state with lastRequestTime set to -Infinity
  */
 export function initialState(): DepthState {
   return { kind: 'idle', lastRequestTime: -Infinity };
 }
 
 /**
- * Checks if a new depth request should be made.
- * @param state - Current depth state
+ * Determines whether a new depth request should be made.
+ * @param state - Current depth scheduler state
  * @param nowMs - Current time in milliseconds
- * @returns True if a request should be made
+ * @returns true if state is 'idle' and at least 250ms have passed since last request
  */
 export function shouldRequest(state: DepthState, nowMs: number): boolean {
   if (state.kind !== 'idle') {
@@ -30,10 +30,10 @@ export function shouldRequest(state: DepthState, nowMs: number): boolean {
 }
 
 /**
- * Marks a request as pending.
- * @param state - Current depth state
+ * Marks a depth request as pending.
+ * @param state - Current depth scheduler state
  * @param nowMs - Current time in milliseconds
- * @returns New state with the request marked as pending
+ * @returns New state with kind 'pending' if state was 'idle', otherwise unchanged
  */
 export function markPending(state: DepthState, nowMs: number): DepthState {
   if (state.kind !== 'idle') {
@@ -43,10 +43,10 @@ export function markPending(state: DepthState, nowMs: number): DepthState {
 }
 
 /**
- * Marks a pending request as complete.
- * @param state - Current depth state
+ * Marks a depth request as complete.
+ * @param state - Current depth scheduler state
  * @param nowMs - Current time in milliseconds
- * @returns New state with the request marked as complete (idle)
+ * @returns New idle state with updated lastRequestTime if state was 'pending', otherwise unchanged
  */
 export function markComplete(state: DepthState, nowMs: number): DepthState {
   if (state.kind !== 'pending') {
@@ -56,8 +56,8 @@ export function markComplete(state: DepthState, nowMs: number): DepthState {
 }
 
 /**
- * Stops the depth scheduler permanently.
- * @param state - Current depth state
+ * Marks the depth scheduler as stopped.
+ * @param state - Current depth scheduler state
  * @returns Stopped state
  */
 export function markStopped(state: DepthState): DepthState {
