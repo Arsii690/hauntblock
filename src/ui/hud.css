@@ -1,0 +1,322 @@
+/* Hauntblock HUD Styles */
+
+:root {
+  --void-black: #0E0B16;
+  --crypt-shadow: #1C1528;
+  --deep-violet: #2B2140;
+  --dusk-violet: #3D3157;
+  --fog-violet: #574A72;
+  --bone-white: #E6DFD0;
+  --rotten-wood-dark: #3A2418;
+  --old-wood: #5C3A26;
+  --light-plank: #B98A5E;
+  --ectoplasm-bright: #4DFFC3;
+  --rose-glow: #C24B6A;
+}
+
+/* Overlay container */
+#overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font-family: ui-rounded, system-ui, sans-serif;
+  z-index: 100;
+}
+
+#overlay.unpick .tool-btn.unpick {
+  border-color: var(--rose-glow);
+}
+
+/* Buttons */
+.btn {
+  min-width: 48px;
+  min-height: 48px;
+  background: var(--deep-violet);
+  border: 2px solid var(--ectoplasm-bright);
+  border-radius: 24px;
+  color: var(--bone-white);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 12px 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.btn:hover {
+  background: var(--dusk-violet);
+}
+
+.btn:active {
+  transform: scale(0.96);
+}
+
+.btn.selected {
+  transform: scale(1.1);
+}
+
+.btn.unpick {
+  border-color: var(--rose-glow);
+}
+
+.btn.clear-btn {
+  border-color: var(--rose-glow);
+}
+
+.btn.clear-btn:hover {
+  background: var(--rose-glow);
+}
+
+.btn.exit-ar-btn {
+  border-color: var(--rose-glow);
+  color: var(--rose-glow);
+}
+
+.btn.exit-ar-btn:hover {
+  background: var(--rose-glow);
+  color: var(--bone-white);
+}
+
+/* Panels */
+.panel {
+  background: var(--rotten-wood-dark);
+  border: 3px solid var(--old-wood);
+  border-radius: 16px;
+  padding: 16px;
+  pointer-events: auto;
+}
+
+.viewer-panel {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.ar-panel {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+/* Start Panel */
+.start-panel {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.start-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(14, 11, 22, 0.7);
+}
+
+.start-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 40px;
+  max-width: 320px;
+}
+
+.start-title {
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--bone-white);
+  margin: 0;
+  text-align: center;
+}
+
+.start-ar-btn {
+  width: 100%;
+  font-size: 16px;
+  padding: 16px 24px;
+}
+
+.start-content > .btn:not(.start-ar-btn) {
+  width: 100%;
+  font-size: 16px;
+  padding: 16px 24px;
+}
+
+.start-reminder {
+  font-size: 13px;
+  color: var(--bone-white);
+  opacity: 0.8;
+  text-align: center;
+  margin: 0;
+}
+
+/* Thread Shelf */
+.thread-shelf {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 8px;
+}
+
+.thread-shelf .type-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  min-width: 56px;
+  min-height: 56px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+.thread-shelf .type-btn:nth-child(1) {
+  transform: translateY(12px);
+}
+
+.thread-shelf .type-btn:nth-child(2) {
+  transform: translateY(4px);
+}
+
+.thread-shelf .type-btn:nth-child(3) {
+  transform: translateY(0);
+}
+
+.thread-shelf .type-btn:nth-child(4) {
+  transform: translateY(4px);
+}
+
+.thread-shelf .type-btn:nth-child(5) {
+  transform: translateY(12px);
+}
+
+.thread-shelf .type-btn.selected {
+  transform: scale(1.1) translateY(0);
+}
+
+.thread-shelf .type-btn.selected:nth-child(1) {
+  transform: scale(1.1) translateY(12px);
+}
+
+.thread-shelf .type-btn.selected:nth-child(2) {
+  transform: scale(1.1) translateY(4px);
+}
+
+.thread-shelf .type-btn.selected:nth-child(3) {
+  transform: scale(1.1) translateY(0);
+}
+
+.thread-shelf .type-btn.selected:nth-child(4) {
+  transform: scale(1.1) translateY(4px);
+}
+
+.thread-shelf .type-btn.selected:nth-child(5) {
+  transform: scale(1.1) translateY(12px);
+}
+
+.type-swatch {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.type-btn[aria-pressed="true"] .type-swatch {
+  box-shadow: 0 0 0 4px var(--ectoplasm-bright);
+}
+
+.type-label {
+  font-size: 11px;
+  color: var(--bone-white);
+  text-align: center;
+}
+
+/* Controls Row */
+.controls-row {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px;
+}
+
+.controls-row .btn {
+  padding: 10px 16px;
+  min-width: auto;
+  font-size: 13px;
+}
+
+/* Notice */
+#notice {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--crypt-shadow);
+  color: var(--bone-white);
+  padding: 10px 20px;
+  border-radius: 20px;
+  font-size: 14px;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+}
+
+#notice:not(:empty) {
+  opacity: 1;
+}
+
+/* Aiming Loop */
+#aim {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 32px;
+  height: 32px;
+  border: 3px dashed var(--ectoplasm-bright);
+  border-radius: 50%;
+  box-shadow: 0 0 8px var(--ectoplasm-bright);
+  pointer-events: none;
+  display: none;
+}
+
+#aim.unpick {
+  border-color: var(--rose-glow);
+  box-shadow: 0 0 8px var(--rose-glow);
+}
+
+/* Canvas fills the screen */
+#app canvas {
+  position: fixed;
+  inset: 0;
+}
+
+/* Motion preferences */
+@media (prefers-reduced-motion: no-preference) {
+  .btn {
+    transition: transform 0.15s ease, background-color 0.15s ease;
+  }
+  .type-swatch {
+    transition: box-shadow 0.15s ease;
+  }
+  #notice {
+    transition: opacity 0.3s ease;
+  }
+}

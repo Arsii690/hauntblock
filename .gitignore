@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.claude/
+.DS_Store
+*.log
+.env
+.env.*
+assets/_candidates/
+assets/_review/
+docs/asset-log.md
