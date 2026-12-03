@@ -38,7 +38,7 @@
   - Requirements: 6, 11
   - Done when package.json lists @huggingface/transformers 4.3.2 as an exact dependency, npm test, npm run typecheck and npm run build pass, and the depth worker is wired. The owner runs npm install. When navigator.gpu exists, the "Depth model downloading (about 50 MB)" notice shows, then "Depth ready" shows and clears after 3 seconds. Near blocks pop out with stronger bevels and shadows. On an error, "Depth unavailable" shows and the filter keeps running. When navigator.gpu does not exist, depth is skipped and the filter runs without it.
 
-- [ ] 7. Final check
+- [x] 7. Final check
   - Run: npm test, npm run typecheck, npm run build; fix failures; report the bundle size
   - Properties: none
   - Requirements: none
