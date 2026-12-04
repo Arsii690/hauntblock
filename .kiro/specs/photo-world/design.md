@@ -57,7 +57,13 @@ Request message: `{ kind: 'still', bitmap: ImageBitmap }`
 
 Response message: `{ kind: 'stillDepth', width: number, height: number, data: Uint8Array }` (transfer data.buffer)
 
-Device choice: on the first still request, if the pipeline does not exist yet, call `pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', { device: navigator.gpu ? 'webgpu' : 'wasm', dtype: navigator.gpu ? 'fp16' : 'q8' })`. If the pipeline already exists (from live filter use), reuse it.
+Device choice: on the first still request, if the pipeline does not exist yet:
+(a) Set adapter to null. If navigator.gpu exists, set adapter = await navigator.gpu.requestAdapter() inside try/catch, and treat a throw as null. Then useGpu = adapter !== null && adapter.features.has('shader-f16').
+(b) If useGpu, post { kind: 'loading' }. Create pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', { device: 'webgpu', dtype: 'fp16' }), post { kind: 'ready' }, and run it once on the RawImage, all inside one try/catch. If anything in that block throws, do not post 'error'. Call await pipe.dispose() if the pipeline was created (ignore errors from dispose), set the pipeline to null and continue to (c).
+(c) If useGpu is false or (b) failed, post { kind: 'loading' }, create the pipeline with { device: 'wasm', dtype: 'q8' }, post { kind: 'ready' }, and run it on the same RawImage. Post { kind: 'error', message } only if this wasm attempt throws.
+(d) Keep the RawImage that was made from the OffscreenCanvas before the bitmap was closed, and pass that same RawImage to the wasm retry. The bitmap is already closed and cannot be drawn again.
+(e) Do not route the WebGPU attempt through the existing initPipeline() or processFrame() catch blocks, because they post 'error' at once, and photo-world.ts treats the first 'error' as fatal.
+(f) Keep whichever pipeline succeeded for later still requests in this worker. Leave the live filter's 'init' and video path unchanged.
 
 Loading notice: same as the live filter. While loading, postMessage({ kind: 'loading' }). When ready, postMessage({ kind: 'ready' }).
 
@@ -80,6 +86,12 @@ export function gridDims(imageW: number, imageH: number, longSide = 96): GridDim
 // If imageW >= imageH: cols = longSide, rows = Math.round(longSide * imageH / imageW).
 // Otherwise: rows = longSide, cols = Math.round(longSide * imageW / imageH).
 // If imageW or imageH is not positive or not finite, return { cols: 96, rows: 96 }.
+
+export function cameraFovDeg(dims: GridDims, aspect: number): number;
+// three.js PerspectiveCamera.fov is the VERTICAL field of view in degrees, not the horizontal one.
+// Returns the smallest vertical fov that shows the whole photo on a screen whose aspect is width / height, for the photo model used by unproject (60 degree horizontal fov).
+// photoTanV = tan(30 deg) * rows / cols; tanHalf = Math.max(photoTanV, tan(30 deg) / aspect); return 2 * Math.atan(tanHalf) * 180 / Math.PI.
+// If aspect is not positive or not finite, return 60.
 
 export function depthToDistance(d: number): number;
 // Returns 1 / (0.12 + 0.88 * d), clamped to 0.9 to 8.
@@ -290,21 +302,23 @@ export function startPhotoWorld(
 
 Steps:
 
-1. Create the depth worker (new Worker(new URL('../filter/depth-worker.ts', import.meta.url), { type: 'module' })).
-2. Send { kind: 'still', bitmap: imageBitmap } to the worker. On { kind: 'loading' }, call hooks.notice('Downloading the depth model'). On { kind: 'ready' }, call hooks.notice('Reading depth'). On { kind: 'stillDepth' }, call hooks.notice('Building the world') and proceed. On { kind: 'error' }, call hooks.notice(message), call hooks.onHome() after 2 seconds, and return a no-op stop function.
+1. At the start of startPhotoWorld, before requesting depth, call renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)) and renderer.setSize(window.innerWidth, window.innerHeight). main.ts never sizes the shared renderer; Build anywhere and the live filter each size it themselves. Then call renderer.setClearColor('#0E0B16', 1) and renderer.clear(), so the screen is void black, not the white page, while the depth model downloads and runs.
+2. Add a window resize listener: It fires when the phone rotates and when the iOS Safari toolbar shows or hides. It calls renderer.setSize(window.innerWidth, window.innerHeight). Once the camera exists, it also sets camera.aspect = window.innerWidth / window.innerHeight, recomputes camera.fov with cameraFovDeg(dims, camera.aspect), and calls camera.updateProjectionMatrix().
+3. Create the depth worker (new Worker(new URL('../filter/depth-worker.ts', import.meta.url), { type: 'module' })).
+2. Send { kind: 'still', bitmap: imageBitmap } to the worker. On { kind: 'loading' }, call hooks.notice('Downloading the depth model'). On { kind: 'ready' }, call hooks.notice('Reading depth'). On { kind: 'stillDepth' }, call hooks.notice('Building the world') and proceed. On { kind: 'error' }, call hooks.notice(message), call hooks.onHome() after 2 seconds, remove the resize listener, call renderer.setClearColor(0x000000, 0), and return a no-op stop function.
 3. Call buildTerrain(imageData, depthData, depthWidth, depthHeight, gridDims(imageData.width, imageData.height)). Clear the notice once the terrain is built.
-4. Create the scene: PerspectiveCamera(60, width / height, 0.01, 100) at (0, 0, 0) (the photo's viewpoint). Scene with no background (the Hollow sphere is the background). createNeutralTexture(Math.random), new MeshStandardMaterial({ map, roughness: 0.85 }), TerrainMesh(blocks, material), createHollow(Math.random), addAtmosphere(scene), dust specks, and four ghosts (see Ghosts section).
+4. Create the scene: PerspectiveCamera(cameraFovDeg(dims, window.innerWidth / window.innerHeight), window.innerWidth / window.innerHeight, 0.01, 100) at (0, 0, 0) (the photo's viewpoint). Here dims is the GridDims passed to buildTerrain in step 3. Scene with no background (the Hollow sphere is the background). createNeutralTexture(Math.random), new MeshStandardMaterial({ map, roughness: 0.85 }), TerrainMesh(blocks, material), createHollow(Math.random), addAtmosphere(scene), dust specks, and four ghosts (see Ghosts section).
 5. Add the terrain mesh, the Hollow sphere and specks, the dust specks and the ghosts to the scene.
 6. Create the player's BlockWorld, BlocksMesh with the existing createBlockMaterials(Math.random), UnpickEffect, and add blocks.group and effect.object to the scene.
 7. Set up input: drag for look (see Looking), joystick (see Moving), keyboard (see Moving), tilt (see Looking), tap for build/unpick (see Building and unpicking).
 8. Render loop: renderer.setAnimationLoop(time => { update reveal wave; update ghosts; update dust specks drift; update lantern position; update unpick effect; renderer.render(scene, camera); }).
-9. The stop function: worker.terminate(), renderer.setAnimationLoop(null), dispose the scene (geometries, materials, textures), call hooks.onHome().
+9. The stop function: worker.terminate(), renderer.setAnimationLoop(null), dispose the scene (geometries, materials, textures), remove the resize listener, call renderer.setClearColor(0x000000, 0), and call hooks.onHome().
 
 ## Looking
 
 Drag on empty screen rotates yaw and pitch. Pitch is clamped to plus or minus 80 degrees. Drag adds a yaw offset to the base yaw (from tilt or 0).
 
-Listen to pointerdown, pointermove, pointerup on renderer.domElement. On pointerdown (if isPrimary), record startX, startY and set dragging = true. On pointermove (if dragging), compute deltaX = e.clientX - startX, deltaY = e.clientY - startY; yaw -= deltaX * 0.003; pitch = clamp(pitch - deltaY * 0.003, -80 * Math.PI / 180, 80 * Math.PI / 180). On pointerup, set dragging = false.
+Track one look pointer by pointerId. Photo world never uses isPrimary. When Photo world starts, set renderer.domElement.style.touchAction = 'none', and have the stop function set it back to ''. Without this, the browser turns a touch drag into a page pan or pinch zoom and cancels the pointer. On canvas pointerdown, if lookId is null: lookId = e.pointerId; lastX = downX = e.clientX; lastY = downY = e.clientY; downTime = performance.now(); renderer.domElement.setPointerCapture(e.pointerId). Ignore a pointerdown while lookId is set. On pointermove, only if e.pointerId === lookId: dx = e.clientX - lastX; dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY; yaw -= dx * 0.003; pitch = clamp(pitch - dy * 0.003, -80 * Math.PI / 180, 80 * Math.PI / 180). On pointerup, pointercancel or lostpointercapture with e.pointerId === lookId, set lookId = null. yaw is the same value that the tilt formula calls dragYawOffset.
 
 Tilt to look: when the "Tilt to look" toggle is tapped, on iOS call DeviceOrientationEvent.requestPermission() first (it returns a promise that resolves to 'granted' or 'denied'). If permission is granted or not needed (non-iOS), listen to 'deviceorientation' events. The device orientation to camera rotation conversion is a pure function deviceOrientationToQuaternion(alpha, beta, gamma, screenOrientation) that returns a unit quaternion. This quaternion is the base rotation; drag adds a yaw offset on top. If tilt is off, the base rotation is a quaternion from yaw = 0, pitch = 0.
 
@@ -336,13 +350,31 @@ export function deviceOrientationToQuaternion(
 
 Joystick: a 120 px circle in the bottom left, 16 px from the bottom and left edges (plus safe-area-inset-bottom and safe-area-inset-left). The joystick has a fixed outer ring (border 3 px solid #4DFFC3, background rgba(43, 33, 64, 0.5)) and a draggable inner stick (a 48 px circle, background #4DFFC3, opacity 0.8). The stick follows the touch within the ring; when released it springs back to the centre. Dead zone 0.15 (no movement if the stick's normalised distance from centre is below 0.15).
 
-Listen to pointerdown, pointermove, pointerup on the stick. On pointerdown, record the touch identifier and set stickDragging = true. On pointermove (if stickDragging and the identifier matches), compute the offset from the ring's centre, clamp to the ring's radius, update the stick's position (transform: translate(offsetX, offsetY)). On pointerup, set stickDragging = false and animate the stick back to centre (transition: transform 0.2s ease-out).
+Listen for pointerdown on the 120 px ring, not only on the 48 px stick, so a press anywhere inside the ring starts the drag and moves the stick to that point. On pointerdown, ignore the event if a joystick drag is already active or if e.button is not 0. Otherwise:
+- call ring.setPointerCapture(e.pointerId);
+- store joyId = e.pointerId;
+- set stick.style.transition = 'none';
+- update the stick and (joyX, joyY) from this first point.
+
+Handle pointermove only when e.pointerId equals joyId: compute the offset from the ring's centre, clamp it to the ring's radius, then set the stick's transform (translate(offsetX, offsetY)) and (joyX, joyY).
+
+End the drag on pointerup, pointercancel or lostpointercapture for joyId:
+- clear joyId;
+- set (joyX, joyY) = (0, 0);
+- set stick.style.transition = 'transform 0.2s ease-out' ('none' when reduced motion is on);
+- move the stick back to the centre.
+
+Set this transition only on release, never in the stylesheet, so the stick does not trail the finger or cursor during a drag.
+
+The "Run" button uses the same pattern. On pointerdown, call setPointerCapture(e.pointerId) and set run = true. On pointerup, pointercancel or lostpointercapture, set run = false.
+
+On window blur, and when document.visibilityState becomes 'hidden', end any joystick drag (joystick back to (0, 0)), set run = false and clear every key flag (W, A, S, D, Shift).
 
 The joystick's output is a normalised vector (joyX, joyY) in [-1, 1], where joyX is the horizontal offset (right is positive) and joyY is the vertical offset (down is positive, so forward is positive). If the distance from centre is below 0.15, (joyX, joyY) = (0, 0).
 
 Movement direction: in the render loop, compute the camera's forward (camera looks down -Z in local space; extract the forward vector from the camera's matrix: forward = (-matrix[8], 0, -matrix[10]) normalised, with Y forced to 0 so movement stays horizontal) and right (cross((0, 1, 0), forward) normalised). moveDir = right * joyX - forward * joyY (note the minus: joyY positive is forward). If the "Run" button is held, speed = 3.2; otherwise speed = 1.4. velocity = moveDir * speed * deltaTime.
 
-Keyboard: on keydown, set a flag for the key (W, A, S, D, Shift). On keyup, clear the flag. Each frame, if W: keyY = -1; if S: keyY = 1; if A: keyX = -1; if D: keyX = 1. Combine with the joystick: moveX = keyX || joyX; moveY = keyY || joyY. Use the same movement direction logic. Shift sets the run flag.
+Keyboard: on keydown, set a flag for the key (use e.code: KeyW, KeyA, KeyS, KeyD, ShiftLeft, ShiftRight). Ignore events whose target is an input. On keyup, clear the flag. Each frame, if W: keyY = -1; if S: keyY = 1; if A: keyX = -1; if D: keyX = 1. Combine with the joystick: moveX = keyX || joyX; moveY = keyY || joyY. Use the same movement direction logic. Shift sets the run flag. Clear all flags on window blur and when document.visibilityState becomes 'hidden'. stop removes the listeners.
 
 Collision: before moving, check if the new position is valid. For each terrain block that is not hidden, if the distance from the new position to the block's bounding box is less than 0.3 m, the move is blocked. Use a simple spatial hash: divide the terrain into a grid of 1 m cells, store which terrain blocks overlap each cell, and query only nearby cells. Also clamp the player's position to a box from (-4, 0, -4) to (4, 0, 4) (or the bounds of the terrain, whichever is larger in Z).
 
@@ -365,6 +397,8 @@ export function distanceToBox(point: { x: number; y: number; z: number }, block:
 ## Building and unpicking in Photo world
 
 A short tap (under 300 ms, under 6 px) acts with the current tool, aimed through the tap point. Raycast both the player's blocks (existing raycastBlocks) and the terrain (TerrainMesh.raycast). The closer hit is chosen. Build places the selected type in the BlockWorld cell on the hit surface (existing cellOnSurface or cellOnFace). Unpick on a player block removes it with the existing thread animation. Unpick on a terrain block calls TerrainMesh.hide(cellIndex), starts the unpick effect at the block's position, and shows the notice "You opened the Hollow." the first time (use a boolean flag firstKnockOut; check it, show the notice, set it to false).
+
+The short tap uses the look pointer. On pointerup with e.pointerId === lookId, it is a tap if performance.now() - downTime < 300 and the distance from (downX, downY) is under 6 px. Do not copy the isPrimary checks from viewer.ts.
 
 Raycasting: use the existing raycastBlocks(camera.position, ray direction from the tap point, 20, cell => world.get(cell) !== null) for player blocks. For terrain, call terrainMesh.raycast(ray, 20). If both return a hit, choose the one with the smaller distance.
 
@@ -495,6 +529,10 @@ For any position and terrainBlocks, let target = chooseWanderTarget(position, te
 
 For any position, player and terrainBlocks, let target = fleeDirection(position, player, terrainBlocks, random). Then the dot product of (target - position) and (position - player) is non-negative (the target is in the same direction as fleeing) or target === position.
 
+**PW13: cameraFovDeg shows the whole photo with no spare margin**
+
+For any integers cols and rows in [24, 96] and any aspect in [0.3, 3], let t = tan(cameraFovDeg({ cols, rows }, aspect) * Math.PI / 360), ex = tan(30 deg) / (t * aspect) and ey = tan(30 deg) * rows / cols / t. Then ex <= 1 + 1e-9, ey <= 1 + 1e-9, and Math.max(ex, ey) equals 1 within 1e-9.
+
 ## Notices
 
 | Case | Text |
@@ -515,7 +553,7 @@ For any position, player and terrainBlocks, let target = fleeDirection(position,
 4. The grid's long side is 96 cells.
 5. Depth is converted to distance with a fixed formula: 1 / (0.12 + 0.88 * d), clamped to 0.9 to 8 metres.
 6. Colours are graded toward the palette at a fixed strength of 0.35.
-7. The camera starts at the origin looking down -Z with a horizontal field of view of 60 degrees.
+7. The camera starts at the origin looking down -Z. The photo is modelled with a 60 degree horizontal field of view (unproject). three.js PerspectiveCamera.fov is vertical, so never pass 60 directly. The camera fov is cameraFovDeg(dims, aspect), the smallest vertical fov that shows the whole photo, and it is recomputed on every resize.
 8. The player cannot move closer than 0.3 metres to any terrain block.
 9. The player cannot leave the box from 4 metres beside the viewpoint to the far wall.
 10. Ghosts wander in the free space (a box from -3 to 3 on X, 0.5 to 2.5 on Y, -3 to 1 on Z, at least 0.5 m from any terrain block).

@@ -16,7 +16,7 @@ import {
   LinearFilter,
   Mesh,
 } from 'three';
-import { coverFit, clamp } from '../filter/filter-math';
+import { videoUvTransform, clamp } from '../filter/filter-math';
 import { filterVertexShader, filterFragmentShader, createPaletteArray } from '../filter/filter-shader';
 import { DepthState, initialState, shouldRequest, markPending, markComplete, markStopped } from '../filter/depth-scheduler';
 
@@ -36,7 +36,7 @@ interface FilterState {
   material: ShaderMaterial;
   depthTexture: DataTexture | null;
   facingMode: 'environment' | 'user';
-  cellSize: number;
+  blockSizeCss: number;
   spook: number;
   reducedMotion: boolean;
   depthWorker: Worker | null;
@@ -44,6 +44,7 @@ interface FilterState {
   lastCapture: Blob | null;
   resizeHandler: () => void;
   stopDepthWorker: (() => void) | null;
+  introStartTime: number;
 }
 
 let filterState: FilterState | null = null;
@@ -95,15 +96,16 @@ export function startFilter(
     uniforms: {
       uVideo: { value: texture },
       uResolution: { value: [renderer.domElement.width, renderer.domElement.height] },
-      uCover: { value: [1, 1] },
+      uUv: { value: [1, 1, 0, 0] },
       uMirror: { value: facingMode === 'user' ? 1 : 0 },
-      uCell: { value: 24 },
+      uCell: { value: 22 * renderer.getPixelRatio() },
       uStrength: { value: 0.5 },
       uTime: { value: 0 },
       uDepth: { value: null },
       uHasDepth: { value: 0 },
       uPalette: { value: paletteArray },
       uReducedMotion: { value: reducedMotion ? 1 : 0 },
+      uIntro: { value: reducedMotion ? 1 : 0 },
     },
   });
 
@@ -173,35 +175,43 @@ export function startFilter(
   }
 
   // Set up resize handler
+  const updateCellUniform = () => {
+    if (!filterState) return;
+    material.uniforms.uCell.value = filterState.blockSizeCss * renderer.getPixelRatio();
+  };
+  
   const resizeHandler = () => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     material.uniforms.uResolution.value = [renderer.domElement.width, renderer.domElement.height];
+    updateCellUniform();
   };
   window.addEventListener('resize', resizeHandler);
-  resizeHandler();
 
   // Set up pinch to zoom
   let initialPinchDistance: number | null = null;
-  let initialCellSize = 24;
+  let initialBlockSizeCss = 22;
 
   const handleTouchStart = (e: TouchEvent) => {
+    if (!filterState) return;
     if (e.touches.length === 2) {
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       initialPinchDistance = Math.sqrt(dx * dx + dy * dy);
-      initialCellSize = material.uniforms.uCell.value;
+      initialBlockSizeCss = filterState.blockSizeCss;
     }
   };
 
   const handleTouchMove = (e: TouchEvent) => {
+    if (!filterState) return;
     if (e.touches.length === 2 && initialPinchDistance !== null) {
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       const currentDistance = Math.sqrt(dx * dx + dy * dy);
       const scale = currentDistance / initialPinchDistance;
-      const newSize = clamp(initialCellSize * scale, 8, 40);
-      material.uniforms.uCell.value = newSize;
+      const newBlockSizeCss = clamp(initialBlockSizeCss * scale, 8, 40);
+      filterState.blockSizeCss = newBlockSizeCss;
+      filterState.material.uniforms.uCell.value = newBlockSizeCss * renderer.getPixelRatio();
     }
   };
 
@@ -223,7 +233,7 @@ export function startFilter(
     material,
     depthTexture,
     facingMode,
-    cellSize: 24,
+    blockSizeCss: 22,
     spook: 0.5,
     reducedMotion,
     depthWorker,
@@ -231,21 +241,29 @@ export function startFilter(
     lastCapture: null,
     resizeHandler,
     stopDepthWorker: stopDepthWorkerFn,
+    introStartTime: performance.now(),
   };
+
+  // Now call resizeHandler after filterState is assigned
+  resizeHandler();
 
   // Render loop
   renderer.setAnimationLoop((time) => {
     if (!filterState) return;
 
     // Update uniforms
-    const cover = coverFit(
+    const uvt = videoUvTransform(
       video.videoWidth || 1280,
       video.videoHeight || 720,
       renderer.domElement.width,
       renderer.domElement.height
     );
-    material.uniforms.uCover.value = [cover.scale, 1];
+    material.uniforms.uUv.value = [uvt.sx, uvt.sy, uvt.ox, uvt.oy];
     material.uniforms.uTime.value = time / 1000;
+    
+    // Update intro animation (0 to 1 over 1.6 seconds)
+    const introElapsed = (time - filterState.introStartTime) / 1000;
+    material.uniforms.uIntro.value = reducedMotion ? 1 : Math.min(introElapsed / 1.6, 1);
 
     // Handle depth requests
     if (depthWorker && shouldRequest(depthState, time)) {
@@ -302,7 +320,13 @@ export function getLastCapture(): Blob | null {
  */
 export function setBlockSize(value: number): void {
   if (filterState) {
-    filterState.material.uniforms.uCell.value = clamp(value, 8, 40);
+    const blockSizeCss = clamp(value, 8, 40);
+    filterState.blockSizeCss = blockSizeCss;
+    // Get current pixel ratio from the renderer's DOM element
+    const canvas = filterState.material.uniforms.uResolution.value as [number, number];
+    const viewWidth = window.innerWidth;
+    const pixelRatio = canvas[0] / viewWidth;
+    filterState.material.uniforms.uCell.value = blockSizeCss * pixelRatio;
   }
 }
 
@@ -324,15 +348,17 @@ export function setSpook(value: number): void {
 export function captureImage(renderer: WebGLRenderer): void {
   if (!filterState) return;
 
-  // Render current frame
+  // Render one frame to ensure what's captured matches the screen
   renderer.render(filterState.scene, filterState.camera);
 
-  // Capture to blob
+  // Capture to blob immediately in the same task
   renderer.domElement.toBlob((blob) => {
     if (!blob) return;
     
     // Store last capture
-    filterState!.lastCapture = blob;
+    if (filterState) {
+      filterState.lastCapture = blob;
+    }
 
     // Create download
     const url = URL.createObjectURL(blob);
@@ -383,6 +409,14 @@ export async function flipCamera(): Promise<MediaStream | null> {
 
     // Update mirror uniform
     filterState.material.uniforms.uMirror.value = filterState.facingMode === 'user' ? 1 : 0;
+    
+    // Restart intro animation
+    filterState.introStartTime = performance.now();
+    if (filterState.reducedMotion) {
+      filterState.material.uniforms.uIntro.value = 1;
+    } else {
+      filterState.material.uniforms.uIntro.value = 0;
+    }
 
     return stream;
   } catch {

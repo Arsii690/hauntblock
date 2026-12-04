@@ -48,8 +48,8 @@ As a player, I want the photo to become a 3D world with realistic depth, so that
 Acceptance criteria:
 
 1. WHEN a photo is chosen, THE SYSTEM SHALL send it to the depth worker for depth estimation.
-2. IF navigator.gpu exists, THEN THE SYSTEM SHALL use WebGPU with fp16 precision.
-3. IF navigator.gpu does not exist, THEN THE SYSTEM SHALL use WASM with q8 quantization.
+2. IF a WebGPU adapter is available and it supports shader-f16, THEN THE SYSTEM SHALL first try WebGPU with fp16 precision.
+3. IF no such adapter is available, OR IF the WebGPU attempt fails while loading or on its first depth run, THEN THE SYSTEM SHALL use WASM with q8 quantization, and SHALL treat it as an error (criterion 7) only if the WASM attempt also fails.
 4. WHILE the model downloads, THE SYSTEM SHALL show "Downloading the depth model".
 5. WHILE depth is being read, THE SYSTEM SHALL show "Reading depth".
 6. WHILE the world is being built, THE SYSTEM SHALL show "Building the world".

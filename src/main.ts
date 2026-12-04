@@ -166,6 +166,7 @@ const hud = createHud(overlay, {
 
       stopFilter = startFilter(renderer, overlay, filterHooks, stream);
     } catch (err) {
+      console.error('Live filter start error:', err);
       if (err instanceof DOMException) {
         if (err.name === 'NotAllowedError') {
           hud.notice('Camera permission denied');

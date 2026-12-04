@@ -1,0 +1,8 @@
+node_modules/
+raw/
+out/
+*.mp4
+*.webm
+*.wav
+*.mp3
+*.y4m

@@ -43,7 +43,7 @@ varying vec2 vUv;
 
 uniform sampler2D uVideo;
 uniform vec2 uResolution;
-uniform vec2 uCover;
+uniform vec4 uUv;
 uniform float uMirror;
 uniform float uCell;
 uniform float uStrength;
@@ -52,54 +52,60 @@ uniform sampler2D uDepth;
 uniform float uHasDepth;
 uniform vec3 uPalette[6];
 uniform float uReducedMotion;
-
-// Thread gold mixed with ectoplasm green
-const vec3 threadColor = mix(vec3(1.0, 0.945, 0.757), vec3(0.302, 1.0, 0.765), 0.5);
+uniform float uIntro;
 
 // Deep violet for shadows and fog
 const vec3 deepViolet = vec3(0.168, 0.129, 0.251);
-const vec3 fogViolet = vec3(0.168, 0.129, 0.251);
+const vec3 flameCore = vec3(1.0, 0.945, 0.757);
+const vec3 ectoplasm = vec3(0.302, 1.0, 0.765);
+const vec3 stitchColor = mix(flameCore, ectoplasm, 0.35);
 
-// Convert screen coord to video texture coord with cover-fit
-vec2 screenToVideo(vec2 screenCoord) {
-  vec2 uv = screenCoord / uResolution;
-  vec2 scaled = uv * uCover;
-  scaled += uCover.y == uCover.x ? vec2(0.0, uCover.y) : vec2(uCover.x, 0.0);
-  scaled /= uCover;
-  
-  // Mirror for front camera
-  if (uMirror > 0.5) {
-    scaled.x = 1.0 - scaled.x;
-  }
-  
-  return scaled;
+// Hash function for fireflies
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+// Value noise for mist
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash(i);
+  float b = hash(i + vec2(1.0, 0.0));
+  float c = hash(i + vec2(0.0, 1.0));
+  float d = hash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
 void main() {
-  vec2 pixelCoord = gl_FragCoord.xy;
+  vec2 p = gl_FragCoord.xy;
   
-  // Step 1: cell calculation
-  float cell = uCell;
-  vec2 cellIndex = floor(pixelCoord / cell);
-  vec2 local = fract(pixelCoord / cell);
+  // 1. Cell calculations
+  vec2 cell = floor(p / uCell);
+  vec2 local = fract(p / uCell);
+  float e = min(min(local.x, 1.0 - local.x), min(local.y, 1.0 - local.y)) * uCell;
   
-  // Step 2: sample video at cell's quarter points
-  vec2 cellMin = cellIndex * cell;
-  vec2 quarter = vec2(cell * 0.25);
+  // 2. Sample video at quarter points
+  vec2 quarterPoints[4];
+  quarterPoints[0] = (cell * uCell + vec2(0.25, 0.25) * uCell);
+  quarterPoints[1] = (cell * uCell + vec2(0.75, 0.25) * uCell);
+  quarterPoints[2] = (cell * uCell + vec2(0.25, 0.75) * uCell);
+  quarterPoints[3] = (cell * uCell + vec2(0.75, 0.75) * uCell);
   
-  vec2 samplePos1 = screenToVideo(cellMin + quarter);
-  vec2 samplePos2 = screenToVideo(cellMin + vec2(cell * 0.75, quarter.y));
-  vec2 samplePos3 = screenToVideo(cellMin + vec2(quarter.x, cell * 0.75));
-  vec2 samplePos4 = screenToVideo(cellMin + cell * 0.75);
+  vec3 color = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec2 uv = quarterPoints[i] * uUv.xy + uUv.zw;
+    if (uMirror > 0.5) {
+      uv.x = 1.0 - uv.x;
+    }
+    color += texture2D(uVideo, uv).rgb;
+  }
+  color *= 0.25;
   
-  vec3 color1 = texture2D(uVideo, samplePos1).rgb;
-  vec3 color2 = texture2D(uVideo, samplePos2).rgb;
-  vec3 color3 = texture2D(uVideo, samplePos3).rgb;
-  vec3 color4 = texture2D(uVideo, samplePos4).rgb;
+  // Store raw color for intro
+  vec3 rawColor = color;
   
-  vec3 color = (color1 + color2 + color3 + color4) * 0.25;
-  
-  // Step 3: grade toward nearest palette color
+  // 3. Grade toward nearest palette color
   float minDist = 999999.0;
   int nearestIdx = 0;
   for (int i = 0; i < 6; i++) {
@@ -110,102 +116,153 @@ void main() {
       nearestIdx = i;
     }
   }
-  color = mix(color, uPalette[nearestIdx], uStrength * 0.7);
+  color = mix(color, uPalette[nearestIdx], uStrength * 0.6);
   
-  // Tint shadows toward deep violet
+  // Lift saturation
   float lum = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
-  color = mix(color, deepViolet, (1.0 - lum) * 0.25);
+  color = mix(vec3(lum), color, 1.15);
   
-  // Step 4: block bevel - brighten top/left, darken bottom/right
-  float bevelWidth = 2.0 / cell;
-  float bevelStrength = 0.15;
+  // 4. Tile shape: rounded tile with dark groove
+  float groove = 1.0 - smoothstep(0.5, 1.8, e);
+  color *= mix(1.0, 0.25, groove);
   
-  if (local.x < bevelWidth) {
-    color += bevelStrength * (1.0 - local.x / bevelWidth);
+  // 5. Bevel light
+  float bevelFactor = smoothstep(0.55, 1.0, max(abs(local.x - 0.5), abs(local.y - 0.5)) * 2.0);
+  vec3 normal = normalize(vec3((local - 0.5) * 2.0 * bevelFactor, 1.0));
+  vec3 lightDir = normalize(vec3(-0.5, 0.6, 0.65));
+  float shade = 0.78 + 0.32 * dot(normal, lightDir);
+  color *= shade;
+  
+  // Thin highlight on top and left inner edge
+  if (e >= 1.5 && e <= 3.0) {
+    color += 0.06;
   }
-  if (local.y < bevelWidth) {
-    color += bevelStrength * (1.0 - local.y / bevelWidth);
-  }
-  if (local.x > 1.0 - bevelWidth) {
-    color -= bevelStrength * ((local.x - (1.0 - bevelWidth)) / bevelWidth);
-  }
-  if (local.y > 1.0 - bevelWidth) {
-    color -= bevelStrength * ((local.y - (1.0 - bevelWidth)) / bevelWidth);
-  }
   
-  // Step 5: stitches along cell borders
-  float stitchWidth = 1.0 / cell;
-  float dashLength = 4.0 / cell;
-  float gapLength = 4.0 / cell;
-  float breathe = uReducedMotion > 0.5 ? 0.8 : sin(uTime * 2.0) * 0.2 + 0.8;
+  // 6. Stitches: short glowing stitches across seams
+  float stitchThickness = 1.2;
+  float stitchLength = 4.0;
+  float stitchSpacing = 6.0;
   
-  bool onBorder = local.x < stitchWidth || local.x > 1.0 - stitchWidth ||
-                  local.y < stitchWidth || local.y > 1.0 - stitchWidth;
+  // Distance to nearest horizontal and vertical seam
+  float distToHSeam = min(mod(p.y, uCell), uCell - mod(p.y, uCell));
+  float distToVSeam = min(mod(p.x, uCell), uCell - mod(p.x, uCell));
   
-  if (onBorder) {
-    vec2 borderPos = local;
-    float period = dashLength + gapLength;
-    float xMod = mod(borderPos.x * cell, period);
-    float yMod = mod(borderPos.y * cell, period);
-    bool isDash = (borderPos.x < stitchWidth || borderPos.x > 1.0 - stitchWidth && xMod < dashLength) ||
-                  (borderPos.y < stitchWidth || borderPos.y > 1.0 - stitchWidth && yMod < dashLength);
-    
-    if (isDash) {
-      color = mix(color, threadColor * breathe, 0.6);
+  // Stitch segments along horizontal seams
+  bool onHStitch = false;
+  if (distToHSeam < stitchLength * 0.5) {
+    float stitchPhase = mod(p.x, stitchSpacing);
+    if (stitchPhase < stitchThickness) {
+      onHStitch = true;
     }
   }
   
-  // Step 6: depth enhancement
-  vec2 cellCenter = (cellIndex + 0.5) * cell / uResolution;
+  // Stitch segments along vertical seams
+  bool onVStitch = false;
+  if (distToVSeam < stitchLength * 0.5) {
+    float stitchPhase = mod(p.y, stitchSpacing);
+    if (stitchPhase < stitchThickness) {
+      onVStitch = true;
+    }
+  }
+  
+  if (onHStitch || onVStitch) {
+    // Breathing glow
+    float breathe = 1.0;
+    if (uReducedMotion < 0.5) {
+      breathe = 0.85 + 0.15 * sin(uTime * 1.6 + cell.x * 0.7 + cell.y * 1.3);
+    }
+    
+    // Soft glow falloff
+    float stitchDist = onHStitch ? distToHSeam : distToVSeam;
+    float glowFalloff = smoothstep(2.0, 0.0, stitchDist);
+    
+    color = mix(color, stitchColor * breathe, glowFalloff * 0.8);
+  }
+  
+  // 7. Depth
   if (uHasDepth > 0.5) {
-    float depth = texture2D(uDepth, cellCenter).r;
+    vec2 cellCenterUv = (cell + 0.5) * uCell / uResolution;
+    float depth = texture2D(uDepth, cellCenterUv).r;
     
-    // Near cells (depth > 0.7) get stronger bevel and shadow
-    if (depth > 0.7) {
-      float strongBevel = 0.15 * 1.5;
-      if (local.x > 1.0 - bevelWidth * 1.5) {
-        color -= strongBevel * ((local.x - (1.0 - bevelWidth * 1.5)) / (bevelWidth * 1.5));
+    // Near cells: brighter rim and drop shadow
+    if (depth > 0.6) {
+      if (e < 1.0) {
+        color += 0.04;
       }
-      if (local.y > 1.0 - bevelWidth * 1.5) {
-        color -= strongBevel * ((local.y - (1.0 - bevelWidth * 1.5)) / (bevelWidth * 1.5));
+      
+      // Drop shadow on cell below and to the right
+      vec2 shadowCell = cell + vec2(1.0, -1.0);
+      vec2 shadowCenterUv = (shadowCell + 0.5) * uCell / uResolution;
+      float shadowDepth = texture2D(uDepth, shadowCenterUv).r;
+      if (shadowDepth < depth - 0.1) {
+        vec2 shadowLocal = fract((p - vec2(uCell, -uCell)) / uCell);
+        float shadowDist = length(shadowLocal);
+        if (shadowDist < 0.5) {
+          color *= mix(0.85, 1.0, smoothstep(0.0, 0.5, shadowDist));
+        }
       }
     }
     
-    // Far cells (depth < 0.3) fade into violet fog
-    if (depth < 0.3) {
-      float fogAmount = (0.3 - depth) * 0.6;
-      color = mix(color, fogViolet, fogAmount);
+    // Far cells: fade into fog
+    if (depth < 0.35) {
+      float fogAmount = (0.35 - depth) * 1.4;
+      // Desaturate
+      color = mix(color, vec3(lum), 0.3);
+      // Mix toward deep violet
+      color = mix(color, deepViolet, fogAmount);
     }
   }
   
-  // Step 7: atmosphere
-  // Low violet mist along bottom third
-  float mistStart = 0.67;
-  float ndcY = gl_FragCoord.y / uResolution.y;
-  if (ndcY < mistStart && uReducedMotion < 0.5) {
-    float drift = sin(uTime * 0.5 + gl_FragCoord.x * 0.01) * 20.0;
-    float mistX = (gl_FragCoord.x + drift) / uResolution.x;
-    float mist = smoothstep(mistStart, mistStart - 0.33, ndcY) * 0.3;
-    color = mix(color, fogViolet, mist);
+  // 8. Atmosphere: violet mist in bottom third
+  float screenY = p.y / uResolution.y;
+  if (screenY < 0.33 && uReducedMotion < 0.5) {
+    vec2 mistCoord = p * 0.003 + vec2(uTime * 0.02, uTime * 0.01);
+    float mist1 = noise(mistCoord);
+    float mist2 = noise(mistCoord * 1.7 + vec2(0.5, 0.3));
+    float mistAmount = (mist1 * 0.5 + mist2 * 0.5) * (1.0 - screenY * 3.0) * 0.35;
+    color = mix(color, deepViolet, mistAmount);
   }
   
   // Vignette
-  vec2 ndc = (gl_FragCoord.xy / uResolution) * 2.0 - 1.0;
+  vec2 ndc = (p / uResolution) * 2.0 - 1.0;
   float vignette = 1.0 - smoothstep(0.4, 1.2, length(ndc)) * 0.3;
   color *= vignette;
   
-  // Drifting specks
+  // Fireflies (about 40 per screen)
   if (uReducedMotion < 0.5) {
-    float speckHash = fract(sin(dot(cellIndex, vec2(12.9898, 78.233))) * 43758.5453);
-    if (speckHash > 0.998) {
-      float speckDrift = sin(uTime + cellIndex.x);
-      float speckBrightness = 0.5 + 0.5 * sin(uTime * 3.0 + cellIndex.y);
-      vec2 speckPos = cellIndex * cell + vec2(speckDrift * 10.0, 0.0);
-      float distToSpeck = length(gl_FragCoord.xy - speckPos);
-      if (distToSpeck < 3.0) {
-        color += vec3(1.0) * speckBrightness * 0.3 * (1.0 - distToSpeck / 3.0);
+    vec2 tile = floor(p / 64.0);
+    float fireflyHash = hash(tile + vec2(53.3, 17.9));
+    if (fireflyHash > 0.95) {
+      float fireflyX = hash(tile + vec2(1.1, 2.2)) * 64.0;
+      float fireflyY = hash(tile + vec2(3.3, 4.4)) * 64.0;
+      float fireflyRise = mod(uTime * 20.0 + hash(tile + vec2(5.5, 6.6)) * 100.0, 64.0);
+      vec2 fireflyPos = tile * 64.0 + vec2(fireflyX, fireflyY + fireflyRise);
+      float fireflyDist = length(p - fireflyPos);
+      if (fireflyDist < 3.0) {
+        float fireflyTwinkle = 0.5 + 0.5 * sin(uTime * 3.0 + hash(tile) * 6.28);
+        vec3 fireflyColor = mix(vec3(1.0, 0.710, 0.278), ectoplasm, hash(tile + vec2(7.7, 8.8)));
+        float fireflyBrightness = (1.0 - fireflyDist / 3.0) * fireflyTwinkle;
+        color += fireflyColor * fireflyBrightness * 0.4;
       }
     }
+  }
+  
+  // 9. Stitching intro
+  float introX = uIntro * uResolution.x;
+  float distToIntroLine = abs(p.x - introX);
+  
+  if (p.x > introX) {
+    // Right of line: show raw camera
+    color = rawColor;
+  }
+  
+  // The intro line itself
+  if (distToIntroLine < 1.5) {
+    color = mix(color, stitchColor, 1.0);
+  } else if (distToIntroLine < 13.5) {
+    float glowDist = distToIntroLine - 1.5;
+    float glowAmount = smoothstep(12.0, 0.0, glowDist);
+    color += stitchColor * glowAmount * 0.5;
   }
   
   gl_FragColor = vec4(color, 1.0);

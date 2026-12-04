@@ -134,3 +134,42 @@ export function cellOf(px: number, cellSize: number): number {
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
+
+/**
+ * Calculates the UV transformation for mapping view pixels to video texture coordinates.
+ * For a view pixel (px, py) with origin at bottom left (as gl_FragCoord):
+ * videoU = px * sx + ox
+ * videoV = py * sy + oy
+ *
+ * @param videoW - Video width in pixels
+ * @param videoH - Video height in pixels
+ * @param viewW - View width in pixels
+ * @param viewH - View height in pixels
+ * @returns { sx, sy, ox, oy } transformation coefficients
+ */
+export function videoUvTransform(
+  videoW: number,
+  videoH: number,
+  viewW: number,
+  viewH: number
+): { sx: number; sy: number; ox: number; oy: number } {
+  const { scale, offset } = coverFit(videoW, videoH, viewW, viewH);
+  
+  // For a view pixel (px, py), the formula from the design is:
+  // u = (px + offset.x) / (scale * videoW)
+  // v = (py + offset.y) / (scale * videoH)
+  //
+  // Which can be rewritten as:
+  // u = px / (scale * videoW) + offset.x / (scale * videoW)
+  // v = py / (scale * videoH) + offset.y / (scale * videoH)
+  //
+  // So: sx = 1 / (scale * videoW), ox = offset.x / (scale * videoW)
+  //     sy = 1 / (scale * videoH), oy = offset.y / (scale * videoH)
+  
+  const sx = 1.0 / (scale * videoW);
+  const sy = 1.0 / (scale * videoH);
+  const ox = offset.x / (scale * videoW);
+  const oy = offset.y / (scale * videoH);
+  
+  return { sx, sy, ox, oy };
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { coverFit, nearestPaletteIndex, cellOf, clamp } from '../../src/filter/filter-math';
+import { coverFit, nearestPaletteIndex, cellOf, clamp, videoUvTransform } from '../../src/filter/filter-math';
 import * as fc from 'fast-check';
 
 describe('filter-math', () => {
@@ -231,6 +231,88 @@ describe('LF5: clamp returns a value in range', () => {
             const result = clamp(value, safeMin, safeMax);
             expect(result).toBeGreaterThanOrEqual(safeMin);
             expect(result).toBeLessThanOrEqual(safeMax);
+          }
+        ),
+        { numRuns: 200 }
+      );
+    }
+  );
+});
+
+describe('LF8: view centre maps to (0.5, 0.5)', () => {
+  it(
+    'LF8: view centre maps to (0.5, 0.5)',
+    () => {
+      fc.assert(
+        fc.property(
+          fc.integer({ min: 1, max: 4000 }),
+          fc.integer({ min: 1, max: 4000 }),
+          fc.integer({ min: 1, max: 4000 }),
+          fc.integer({ min: 1, max: 4000 }),
+          (videoW, videoH, viewW, viewH) => {
+            const { sx, sy, ox, oy } = videoUvTransform(videoW, videoH, viewW, viewH);
+            
+            // View centre in gl_FragCoord is (viewW / 2, viewH / 2) with origin at bottom left
+            const centerX = viewW / 2.0;
+            const centerY = viewH / 2.0;
+            
+            const u = centerX * sx + ox;
+            const v = centerY * sy + oy;
+            
+            expect(Math.abs(u - 0.5)).toBeLessThan(1e-9);
+            expect(Math.abs(v - 0.5)).toBeLessThan(1e-9);
+          }
+        ),
+        { numRuns: 200 }
+      );
+    }
+  );
+});
+
+describe('LF9: view corners map inside [0, 1] and at least one axis spans fully', () => {
+  it(
+    'LF9: view corners map inside [0, 1] and at least one axis spans fully',
+    () => {
+      fc.assert(
+        fc.property(
+          fc.integer({ min: 1, max: 4000 }),
+          fc.integer({ min: 1, max: 4000 }),
+          fc.integer({ min: 1, max: 4000 }),
+          fc.integer({ min: 1, max: 4000 }),
+          (videoW, videoH, viewW, viewH) => {
+            const { sx, sy, ox, oy } = videoUvTransform(videoW, videoH, viewW, viewH);
+            
+            // The four corners in gl_FragCoord space with origin at bottom left
+            const corners = [
+              { px: 0, py: 0 },
+              { px: viewW, py: 0 },
+              { px: 0, py: viewH },
+              { px: viewW, py: viewH },
+            ];
+            
+            const uvs = corners.map(c => ({
+              u: c.px * sx + ox,
+              v: c.py * sy + oy,
+            }));
+            
+            // All corners must be inside [0, 1] on both axes (within tolerance)
+            for (const uv of uvs) {
+              expect(uv.u).toBeGreaterThanOrEqual(-1e-9);
+              expect(uv.u).toBeLessThanOrEqual(1 + 1e-9);
+              expect(uv.v).toBeGreaterThanOrEqual(-1e-9);
+              expect(uv.v).toBeLessThanOrEqual(1 + 1e-9);
+            }
+            
+            // At least one axis should span from 0 to 1 (within tolerance)
+            const minU = Math.min(...uvs.map(uv => uv.u));
+            const maxU = Math.max(...uvs.map(uv => uv.u));
+            const minV = Math.min(...uvs.map(uv => uv.v));
+            const maxV = Math.max(...uvs.map(uv => uv.v));
+            
+            const spansU = (Math.abs(minU - 0) < 1e-9) && (Math.abs(maxU - 1) < 1e-9);
+            const spansV = (Math.abs(minV - 0) < 1e-9) && (Math.abs(maxV - 1) < 1e-9);
+            
+            expect(spansU || spansV).toBe(true);
           }
         ),
         { numRuns: 200 }
