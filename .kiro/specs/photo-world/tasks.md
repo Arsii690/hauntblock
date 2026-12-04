@@ -42,7 +42,7 @@
   - Requirements: 13
   - Done when npm test, npm run typecheck and npm run build pass, and each listed property has a fast-check test named with its number that uses numRuns 200. Four ghosts appear in random positions in the free space. They wander between random points, bob gently (no bobbing with reduced motion), flee when the player is within 1.2 m, return to wandering when the player is farther than 2 m. Tapping a ghost makes it spin once and shows "Boo! (it is shy)".
 
-- [ ] 8. HUD polish and Save picture
+- [x] 8. HUD polish and Save picture
   - Update: src/ui/hud.css (adjust joystick, "Run", "Tilt to look", "Save picture" positions and spacing; ensure all buttons are at least 48 by 48 px; add safe-area-inset padding), src/modes/photo-world.ts (ensure "Save picture" renders the current frame and downloads hauntblock-world.png; ensure the notice line announces to screen readers)
   - Properties: none
   - Requirements: 12, 14

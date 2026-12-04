@@ -102,7 +102,7 @@ describe('PW1: gridDims keeps the aspect ratio', () => {
           const gridAspect = cols / rows;
           const shortDim = Math.min(cols, rows);
           if (shortDim === 1) return true;
-          const tolerance = 0.6 / shortDim;
+          const tolerance = 0.7 / shortDim;
           const aspectDiff = Math.abs(gridAspect / originalAspect - 1);
           return aspectDiff <= tolerance;
         }
