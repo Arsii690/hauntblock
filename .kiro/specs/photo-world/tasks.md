@@ -48,10 +48,11 @@
   - Requirements: 12, 14
   - Done when npm test, npm run typecheck and npm run build pass. All buttons are at least 48 by 48 CSS pixels with visible text labels. The notice line has role="status" and aria-live="polite". "Save picture" downloads a screenshot. The HUD follows the same style rules as Build anywhere and the live filter. No control overlaps another at 360x740 and 740x360.
 
-- [ ] 9. Final check
+- [x] 9. Final check
   - Run: npm test, npm run typecheck, npm run build; fix failures; report the bundle size
   - Properties: none
   - Requirements: none
+  - Bundle size: index-BMHC91zM.js: 643.25 kB (gzip: 163.15 kB), depth-worker-BR7Es94S.js: 548.58 kB, ort-wasm-simd-threaded.asyncify-CxOG5pUO.wasm: 26,861.77 kB (gzip: 6,762.79 kB)
   - Done when all three checks pass and the bundle size is recorded. Then stop and list these checks for the user to do by hand:
     - Desktop Chrome (npm run dev, open http://localhost:5173): the home screen shows four buttons ("Live filter", "Build anywhere", "Photo world", and the removed "coming soon"); "Photo world" opens the photo input panel; "Choose a photo" lets you pick an image; the photo transforms into a 3D block world with the reveal wave (unless reduced motion is on); drag rotates the view; W, A, S, D and Shift move the player; Build and Unpick work on terrain and player blocks; Undo restores changes; ghosts wander and flee; "Save picture" downloads hauntblock-world.png; Home returns to the home screen; drag the joystick with the mouse past its ring and release outside it; the player stops and the stick returns to the centre.
     - iPhone (open the HTTPS GitHub Pages build produced by .github/workflows/deploy.yml after the owner pushes, or another HTTPS origin; plain http on the LAN cannot use the camera, motion sensors or WebGPU; iPhone needs iOS 16.4 or later): the home screen shows; "Photo world" opens the panel; "Take a photo" uses the camera; "Use last capture" works after capturing in the live filter; the world appears with the reveal wave; drag rotates; the joystick moves the player; "Run" doubles the speed; "Tilt to look" (permission is requested) uses the device orientation; Build and Unpick work; ghosts appear; "Save picture" downloads; Home returns; a portrait photo from Take a photo appears upright; Drag down on the world: the page does not refresh and the view keeps turning. Slide a finger across the joystick and off it, then lift: the player stops.
