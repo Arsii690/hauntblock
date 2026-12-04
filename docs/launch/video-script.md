@@ -16,8 +16,8 @@
 | 1:10 | 1:25 | 15s | Building a block, unpicking it, knocking out a terrain block to reveal the Hollow | Narrator: Build on it. Unpick pieces. Knock out the photo to see the Hollow. | Narrator | iPhone screen recording |
 | 1:25 | 1:30 | 5s | A shy ghost fleeing as the player approaches | Ghost: [whispers, shy] Boo. (The ghost runs away) | Ghost | iPhone screen recording or Playwright |
 | 1:30 | 1:55 | 25s | Split screen: photo on left, depth map in middle, perspective blocks on right, then camera moving in Photo world showing depth | Narrator: One photo, a depth model that runs in your browser, and blocks whose size makes the photo look perfect from the starting view. As you move, depth appears. | Narrator | Playwright recording |
-| 1:55 | 2:20 | 25s | Screen captures of the repo: specs (requirements, design), steering files, .kiro/agents (if visible), fast-check property test catching raycast bug, GitHub commits by Kiro | Narrator: Every line was written by Kiro. Specs with requirements and design. Steering files. Custom agents: a spec-writer, a builder, a publisher, and a lead that delegates to them. Property tests caught real bugs, like this raycast edge case. | Narrator | Screen capture of repo |
-| 2:20 | 2:40 | 20s | GitHub commits list scrolling, showing Kiro CLI as author | Narrator: Kiro made every commit. Claude Code directed the work: research, reviews, testing. It wrote no files. | Narrator | Screen capture of GitHub |
+| 1:55 | 2:20 | 25s | Screen captures of the repo: specs (requirements, design), steering files, .kiro/agents (if visible), P6 property test counterexample from task 4, GitHub commits list | Narrator: Every line was written by Kiro. Three specs with requirements and design. Steering files. Six custom agents: spec-writer, builder, publisher, writer, producer, and lead. 25 property tests caught real bugs, like this raycast counterexample. | Narrator | Screen capture of repo |
+| 2:20 | 2:40 | 20s | GitHub commits list scrolling | Narrator: Kiro's publisher agent ran every commit. Claude Code directed the work: research, reviews, testing. It wrote no files. | Narrator | Screen capture of GitHub |
 | 2:40 | 2:50 | 10s | Live site URL on screen: arsii690.github.io/hauntblock, then back to Live filter with the shy ghost peeking | Ghost: [whispers, playful] Try it. We'll be here. | Ghost | iPhone screen recording |
 
 ## Narration Script (Full)
@@ -47,10 +47,10 @@
 - **Narrator:** One photo, a depth model that runs in your browser, and blocks whose size makes the photo look perfect from the starting view. As you move, depth appears.
 
 **Scene 9 (1:55-2:20):**
-- **Narrator:** Every line was written by Kiro. Specs with requirements and design. Steering files. Custom agents: a spec-writer, a builder, a publisher, and a lead that delegates to them. Property tests caught real bugs, like this raycast edge case.
+- **Narrator:** Every line was written by Kiro. Three specs with requirements and design. Steering files. Six custom agents: spec-writer, builder, publisher, writer, producer, and lead. 25 property tests caught real bugs, like this raycast counterexample.
 
 **Scene 10 (2:20-2:40):**
-- **Narrator:** Kiro made every commit. Claude Code directed the work: research, reviews, testing. It wrote no files.
+- **Narrator:** Kiro's publisher agent ran every commit. Claude Code directed the work: research, reviews, testing. It wrote no files.
 
 **Scene 11 (2:40-2:50):**
 - **Ghost:** [whispers, playful] Try it. We'll be here.
@@ -62,7 +62,7 @@ A spooky-cozy block-building experience that runs in your browser on every moder
 **Live:** https://arsii690.github.io/hauntblock/
 **Repo:** https://github.com/Arsii690/hauntblock
 
-Built entirely with Kiro CLI through spec-driven development with custom agents, property-based testing, and steering files. Claude Code directed. Kiro wrote every file and commit.
+Built entirely with Kiro CLI through spec-driven development with custom agents, property-based testing, and steering files. Claude Code directed. Kiro's publisher agent ran every commit.
 
 **Chapters:**
 - 0:00 Cold Open
@@ -80,7 +80,7 @@ Built entirely with Kiro CLI through spec-driven development with custom agents,
 - Depth Anything V2 (Apache-2.0): https://huggingface.co/depth-anything/Depth-Anything-V2-Small
 - Three.js: https://threejs.org
 - Transformers.js: https://huggingface.co/docs/transformers.js
-- Kiro: https://kirocode.com
+- Kiro: https://kiro.dev
 
 Voice: ElevenLabs
 

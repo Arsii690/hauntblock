@@ -18,15 +18,17 @@ Terrain is an InstancedMesh separate from the player's BlockWorld. Player blocks
 
 Add onPhotoWorld to HudHandlers. When called, it shows a photo input panel (a centred panel with three large buttons: "Take a photo", "Choose a photo" and "Use last capture", plus a close icon in the top right). The panel has pointer-events: auto and uses the same panel styles as the home screen (background #3A2418, 3 px solid #5C3A26 border, border-radius 16 px).
 
-Each button is an input element styled as a button:
+Each photo button is a <label class="btn"> holding the visible text and a visually hidden <input type="file"> (accept="image/*", plus capture="environment" for Take a photo). After reading input.files[0], set input.value = ''.
 
-- "Take a photo": `<input type="file" accept="image/*" capture="environment">` styled to look like a button with the text "Take a photo".
-- "Choose a photo": `<input type="file" accept="image/*">` styled to look like a button with the text "Choose a photo".
-- "Use last capture": a real button that calls onUseLastCapture(). Disabled (opacity 0.5, cursor not-allowed) when the live filter's getLastCapture() returns null.
+### onPhotoChosen
+
+Wrap decoding in try/catch; on failure show "Could not open that photo." and keep the panel open. Decode through an image element, which applies EXIF orientation in current Chrome, Safari and Firefox: const url = URL.createObjectURL(source); const img = new Image(); img.src = url; await img.decode(); draw img scaled into the 1024 px canvas; URL.revokeObjectURL(url).
 
 The close icon is a small button (32 by 32 px) with an X drawn in code as an inline SVG, positioned in the top right of the panel. Closing without a photo calls onPhotoWorldCancel(), which returns to the home screen.
 
 When a photo is chosen (a file from "Take a photo" or "Choose a photo", or the last capture Blob from "Use last capture"), call onPhotoChosen(source: Blob | File).
+
+"Use last capture": a real button that calls onUseLastCapture(). Disabled (opacity 0.5, cursor not-allowed) when the live filter's getLastCapture() returns null.
 
 ### src/main.ts changes
 
@@ -56,6 +58,8 @@ The worker already handles video frames. Extend it with a still-image request:
 Request message: `{ kind: 'still', bitmap: ImageBitmap }`
 
 Response message: `{ kind: 'stillDepth', width: number, height: number, data: Uint8Array }` (transfer data.buffer)
+
+Post replies through a typed alias: const post = (msg: unknown, transfer: Transferable[] = []): void => (self as unknown as Worker).postMessage(msg, transfer); then post(reply, [data.buffer]).
 
 Device choice: on the first still request, if the pipeline does not exist yet:
 (a) Set adapter to null. If navigator.gpu exists, set adapter = await navigator.gpu.requestAdapter() inside try/catch, and treat a throw as null. Then useGpu = adapter !== null && adapter.features.has('shader-f16').
@@ -249,7 +253,7 @@ import { Mesh, SphereGeometry, ShaderMaterial, BackSide, Points, BufferGeometry,
 
 export function createHollow(random: () => number): { sphere: Mesh; specks: Points };
 // sphere: a large inside-out sphere (SphereGeometry(50, 32, 32) with side: BackSide) using a ShaderMaterial with a vertical gradient from deep violet #2B2140 at the bottom to a slightly lighter violet at the top, with an emissive glow. Vertex shader passes vPosition = position. Fragment shader uses vPosition.y to interpolate between two colours: bottom = vec3(0.168, 0.129, 0.251), top = vec3(0.239, 0.192, 0.341), mix by smoothstep(-50, 50, vPosition.y). The shader also adds an emissive term: mix the colour with vec3(0.3, 0.2, 0.4) by 0.3. gl_FragColor = vec4(finalColor, 1.0).
-// specks: a few hundred drifting points. Create a BufferGeometry with positions (random points inside a sphere of radius 40, using rejection sampling: generate random xyz in [-40, 40], keep if length < 40, repeat until you have 500 points) and a PointsMaterial({ color: '#7A6E93', size: 0.02, transparent: true, opacity: 0.6 }). The points are static; the drifting effect is optional and can be added in the render loop by offsetting the Points position slowly.
+// specks: PointsMaterial({ color: '#7A6E93', size: 2, sizeAttenuation: false, transparent: true, opacity: 0.6, fog: false, depthWrite: false }); place the 500 points in a shell between radius 20 and 45 (inside the 50 m sphere, behind the terrain).
 ```
 
 ### src/scene/atmosphere.ts
@@ -305,14 +309,14 @@ Steps:
 1. At the start of startPhotoWorld, before requesting depth, call renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)) and renderer.setSize(window.innerWidth, window.innerHeight). main.ts never sizes the shared renderer; Build anywhere and the live filter each size it themselves. Then call renderer.setClearColor('#0E0B16', 1) and renderer.clear(), so the screen is void black, not the white page, while the depth model downloads and runs.
 2. Add a window resize listener: It fires when the phone rotates and when the iOS Safari toolbar shows or hides. It calls renderer.setSize(window.innerWidth, window.innerHeight). Once the camera exists, it also sets camera.aspect = window.innerWidth / window.innerHeight, recomputes camera.fov with cameraFovDeg(dims, camera.aspect), and calls camera.updateProjectionMatrix().
 3. Create the depth worker (new Worker(new URL('../filter/depth-worker.ts', import.meta.url), { type: 'module' })).
-2. Send { kind: 'still', bitmap: imageBitmap } to the worker. On { kind: 'loading' }, call hooks.notice('Downloading the depth model'). On { kind: 'ready' }, call hooks.notice('Reading depth'). On { kind: 'stillDepth' }, call hooks.notice('Building the world') and proceed. On { kind: 'error' }, call hooks.notice(message), call hooks.onHome() after 2 seconds, remove the resize listener, call renderer.setClearColor(0x000000, 0), and return a no-op stop function.
+4. Send { kind: 'still', bitmap: imageBitmap } to the worker using worker.postMessage({ kind: 'still', bitmap: imageBitmap }, [imageBitmap]). On { kind: 'loading' }, call hooks.notice('Downloading the depth model'). On { kind: 'ready' }, call hooks.notice('Reading depth'). On { kind: 'stillDepth' }, call hooks.notice('Building the world') and proceed. Terminate the worker as soon as stillDepth or error arrives. On { kind: 'error' }, call hooks.notice(message), call hooks.onHome() after 2 seconds, remove the resize listener, call renderer.setClearColor(0x000000, 0), and return a no-op stop function.
 3. Call buildTerrain(imageData, depthData, depthWidth, depthHeight, gridDims(imageData.width, imageData.height)). Clear the notice once the terrain is built.
 4. Create the scene: PerspectiveCamera(cameraFovDeg(dims, window.innerWidth / window.innerHeight), window.innerWidth / window.innerHeight, 0.01, 100) at (0, 0, 0) (the photo's viewpoint). Here dims is the GridDims passed to buildTerrain in step 3. Scene with no background (the Hollow sphere is the background). createNeutralTexture(Math.random), new MeshStandardMaterial({ map, roughness: 0.85 }), TerrainMesh(blocks, material), createHollow(Math.random), addAtmosphere(scene), dust specks, and four ghosts (see Ghosts section).
 5. Add the terrain mesh, the Hollow sphere and specks, the dust specks and the ghosts to the scene.
 6. Create the player's BlockWorld, BlocksMesh with the existing createBlockMaterials(Math.random), UnpickEffect, and add blocks.group and effect.object to the scene.
 7. Set up input: drag for look (see Looking), joystick (see Moving), keyboard (see Moving), tilt (see Looking), tap for build/unpick (see Building and unpicking).
 8. Render loop: renderer.setAnimationLoop(time => { update reveal wave; update ghosts; update dust specks drift; update lantern position; update unpick effect; renderer.render(scene, camera); }).
-9. The stop function: worker.terminate(), renderer.setAnimationLoop(null), dispose the scene (geometries, materials, textures), remove the resize listener, call renderer.setClearColor(0x000000, 0), and call hooks.onHome().
+9. The stop function: terminate the worker if it still exists, renderer.setAnimationLoop(null), dispose the scene (geometries, materials, textures), remove the resize listener, call renderer.setClearColor(0x000000, 0), and call hooks.onHome().
 
 ## Looking
 
@@ -320,7 +324,7 @@ Drag on empty screen rotates yaw and pitch. Pitch is clamped to plus or minus 80
 
 Track one look pointer by pointerId. Photo world never uses isPrimary. When Photo world starts, set renderer.domElement.style.touchAction = 'none', and have the stop function set it back to ''. Without this, the browser turns a touch drag into a page pan or pinch zoom and cancels the pointer. On canvas pointerdown, if lookId is null: lookId = e.pointerId; lastX = downX = e.clientX; lastY = downY = e.clientY; downTime = performance.now(); renderer.domElement.setPointerCapture(e.pointerId). Ignore a pointerdown while lookId is set. On pointermove, only if e.pointerId === lookId: dx = e.clientX - lastX; dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY; yaw -= dx * 0.003; pitch = clamp(pitch - dy * 0.003, -80 * Math.PI / 180, 80 * Math.PI / 180). On pointerup, pointercancel or lostpointercapture with e.pointerId === lookId, set lookId = null. yaw is the same value that the tilt formula calls dragYawOffset.
 
-Tilt to look: when the "Tilt to look" toggle is tapped, on iOS call DeviceOrientationEvent.requestPermission() first (it returns a promise that resolves to 'granted' or 'denied'). If permission is granted or not needed (non-iOS), listen to 'deviceorientation' events. The device orientation to camera rotation conversion is a pure function deviceOrientationToQuaternion(alpha, beta, gamma, screenOrientation) that returns a unit quaternion. This quaternion is the base rotation; drag adds a yaw offset on top. If tilt is off, the base rotation is a quaternion from yaw = 0, pitch = 0.
+Tilt to look: when the "Tilt to look" toggle is tapped, on iOS call DeviceOrientationEvent.requestPermission() first (it returns a promise that resolves to 'granted' or 'denied'). In the Tilt toggle click handler, before any await, call (DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<'granted' | 'denied'> }).requestPermission?.(); set aria-pressed true and add the listener only after 'granted' (or when the method is undefined, as on Android); on 'denied' or a rejection show 'Tilt needs motion access' and keep the toggle off. If permission is granted or not needed (non-iOS), listen to 'deviceorientation' events. The device orientation to camera rotation conversion is a pure function deviceOrientationToQuaternion(alpha, beta, gamma, screenOrientation) that returns a unit quaternion. This quaternion is the base rotation; drag adds a yaw offset on top. If tilt is off, the base rotation is a quaternion from yaw = 0, pitch = 0. On the first event after enabling tilt set headingOffset = currentYaw - yawOf(base), yawOf(q) = atan2(-f.x, -f.z) with f = (0, 0, -1) rotated by q; camera.quaternion = quatY(headingOffset + dragYawOffset) * base. screenOrientation = screen.orientation?.angle ?? 0, normalised to 0..359.
 
 The camera's quaternion is set each frame: if tilt is on, baseQuat = deviceOrientationToQuaternion(...); yawQuat = quaternion from axis (0, 1, 0) and angle dragYawOffset; camera.quaternion.multiplyQuaternions(yawQuat, baseQuat). If tilt is off, camera.quaternion.setFromEuler(new Euler(pitch, yaw, 0, 'YXZ')).
 
@@ -338,12 +342,8 @@ export function deviceOrientationToQuaternion(
 // beta: rotation around X (-180 to 180, 0 is flat).
 // gamma: rotation around Y (-90 to 90, 0 is upright).
 // screenOrientation: window.screen.orientation.angle (0, 90, 180, 270) or 0 if unavailable.
-// Steps:
-// 1. Convert degrees to radians.
-// 2. Apply the device orientation: a ZXY Euler rotation (alpha, beta, gamma).
-// 3. Apply a correction for the camera coordinate system: the device's forward is along the -Z axis when beta = gamma = 0, and the camera looks down -Z. Add a 90-degree rotation around X so the device's natural landscape orientation is the camera's natural orientation.
-// 4. Apply the screen orientation: rotate around the camera's Z axis by -screenOrientation degrees.
-// 5. Return a normalised quaternion { x, y, z, w } where x*x + y*y + z*z + w*w = 1.
+// Convert to radians b = beta, a = alpha, g = gamma, o = screenOrientation. q = eulerYXZ(x = b, y = a, z = -g) using c1 = cos(x/2), c2 = cos(y/2), c3 = cos(z/2), s1..s3 the sines: qx = s1c2c3 + c1s2s3, qy = c1s2c3 - s1c2s3, qz = c1c2s3 - s1s2c3, qw = c1c2c3 + s1s2s3. Then q = q * (-sqrt(0.5), 0, 0, sqrt(0.5)), then q = q * (0, 0, sin(-o/2), cos(-o/2)). Return it normalised. Null alpha, beta or gamma means no data: keep the previous quaternion.
+// Tests: (0, 90, 0, 0) gives (0, 0, 0, 1) and (0, 0, 0, 0) gives (-0.70711, 0, 0, 0.70711) within 1e-5 (up to overall sign), plus a property comparing against three.js Euler/Quaternion for random inputs.
 ```
 
 ## Moving
@@ -376,7 +376,7 @@ Movement direction: in the render loop, compute the camera's forward (camera loo
 
 Keyboard: on keydown, set a flag for the key (use e.code: KeyW, KeyA, KeyS, KeyD, ShiftLeft, ShiftRight). Ignore events whose target is an input. On keyup, clear the flag. Each frame, if W: keyY = -1; if S: keyY = 1; if A: keyX = -1; if D: keyX = 1. Combine with the joystick: moveX = keyX || joyX; moveY = keyY || joyY. Use the same movement direction logic. Shift sets the run flag. Clear all flags on window blur and when document.visibilityState becomes 'hidden'. stop removes the listeners.
 
-Collision: before moving, check if the new position is valid. For each terrain block that is not hidden, if the distance from the new position to the block's bounding box is less than 0.3 m, the move is blocked. Use a simple spatial hash: divide the terrain into a grid of 1 m cells, store which terrain blocks overlap each cell, and query only nearby cells. Also clamp the player's position to a box from (-4, 0, -4) to (4, 0, 4) (or the bounds of the terrain, whichever is larger in Z).
+Collision: before moving, check if the new position is valid. For each terrain block that is not hidden, if the distance from the new position to the block's bounding box is less than 0.3 m, the move is blocked, unless the move does not reduce the distance to the nearest box, so the player can never be stuck. Use a simple spatial hash: divide the terrain into a grid of 1 m cells, store which terrain blocks overlap each cell, and query only nearby cells. Also clamp the player's position to a box from (-4, 0, -4) to (4, 0, 4) (or the bounds of the terrain, whichever is larger in Z).
 
 ### src/world/collision.ts
 
@@ -391,7 +391,8 @@ export function buildSpatialHash(blocks: readonly TerrainBlock[]): SpatialHash;
 // Divide space into 1 m cells. For each block, compute which cells it overlaps (from position - size/2 to position + size/2, divided by 1 and floored) and add the block to those cells. Return an object with a query(x, z) method that returns all blocks in the cell containing (x, z) and the 8 adjacent cells.
 
 export function distanceToBox(point: { x: number; y: number; z: number }, block: TerrainBlock): number;
-// Returns the distance from point to the block's axis-aligned bounding box (position - size/2 to position + size/2). If point is inside the box, return 0.
+// Measure against the block's rotated box (transform the point into the block's local frame), or an axis-aligned box that encloses the rotated box.
+// Returns the distance from point to the block's bounding box. If point is inside the box, return 0.
 ```
 
 ## Building and unpicking in Photo world
@@ -399,6 +400,8 @@ export function distanceToBox(point: { x: number; y: number; z: number }, block:
 A short tap (under 300 ms, under 6 px) acts with the current tool, aimed through the tap point. Raycast both the player's blocks (existing raycastBlocks) and the terrain (TerrainMesh.raycast). The closer hit is chosen. Build places the selected type in the BlockWorld cell on the hit surface (existing cellOnSurface or cellOnFace). Unpick on a player block removes it with the existing thread animation. Unpick on a terrain block calls TerrainMesh.hide(cellIndex), starts the unpick effect at the block's position, and shows the notice "You opened the Hollow." the first time (use a boolean flag firstKnockOut; check it, show the notice, set it to false).
 
 The short tap uses the look pointer. On pointerup with e.pointerId === lookId, it is a tap if performance.now() - downTime < 300 and the distance from (downX, downY) is under 6 px. Do not copy the isPrimary checks from viewer.ts.
+
+pointercancel only resets the tap tracking. It is never a tap, and it never builds, unpicks or spins a ghost; its clientX and clientY are 0. Do not add lostpointercapture handlers: with touch, lostpointercapture fires right after every pointerup, so handling it like pointerup would run a tap twice.
 
 Raycasting: use the existing raycastBlocks(camera.position, ray direction from the tap point, 20, cell => world.get(cell) !== null) for player blocks. For terrain, call terrainMesh.raycast(ray, 20). If both return a hit, choose the one with the smaller distance.
 
@@ -419,7 +422,7 @@ A ghost is a Group containing:
 1. Body: a MeshStandardMaterial({ color: '#7A6E93', transparent: true, opacity: 0.7 }) on a SphereGeometry(0.15, 16, 16) stretched vertically (scale (1, 1.5, 1)).
 2. Eyes: two MeshStandardMaterial({ color: '#FFB547', emissive: '#FFB547', emissiveIntensity: 1 }) on BoxGeometry(0.04, 0.06, 0.02) for the left eye and BoxGeometry(0.03, 0.05, 0.02) for the right eye, positioned at (x: -0.06, y: 0.1, z: 0.14) and (x: 0.05, y: 0.08, z: 0.14).
 3. Candle: a MeshStandardMaterial({ color: '#EBD3A8' }) on a CylinderGeometry(0.02, 0.025, 0.12, 8) positioned at (x: 0.02, y: 0.25, z: 0), rotated slightly (z: 0.1 radians).
-4. Flame: a Sprite with a SpriteMaterial({ map: a small canvas (32 by 32 px) with a radial gradient from #FFF1C1 (centre) to transparent, transparent: true, blending: AdditiveBlending }) positioned at (x: 0.02, y: 0.32, z: 0), scale 0.08.
+4. Flame: a Sprite with a SpriteMaterial({ map: a small canvas (32 by 32 px) with a radial gradient from #FFF1C1 (centre) to transparent, colorSpace = SRGBColorSpace, transparent: true, blending: AdditiveBlending, depthWrite: false }) positioned at (x: 0.02, y: 0.32, z: 0), scale 0.08. Spin with a plain rotation in the render loop; do not import a tween library.
 
 Four ghosts, each in a random starting position in the free space in front of the terrain (a box from -3 to 3 on X, 0.5 to 2.5 on Y, -3 to 1 on Z, excluding positions closer than 0.5 m to any terrain block).
 
@@ -432,7 +435,7 @@ Each frame:
 3. If mode is 'flee' and the player is farther than 2 m, set mode = 'wander' and target = null.
 4. Move the ghost toward target at 0.8 m/s (wander) or 1.5 m/s (flee). velocity = unit(target - ghost.position) * speed * deltaTime. Clamp to the target (do not overshoot).
 5. Bob: ghost.position.y += sin(time * 2 + bobOffset) * 0.02 (unless reduced motion is on).
-6. If the ghost is tapped (the ray intersects the ghost's bounding sphere, radius 0.2 m), show "Boo! (it is shy)" and spin the ghost once: add a tween or a simple rotation animation (rotate around Y by 2 * Math.PI over 0.5 seconds).
+6. If the ghost is tapped (the ray intersects the ghost's bounding sphere, radius 0.2 m), show "Boo! (it is shy)" and spin the ghost once with a simple rotation animation (rotate around Y by 2 * Math.PI over 0.5 seconds).
 
 ### src/world/ghost-ai.ts
 
@@ -473,7 +476,7 @@ HudHandlers gains onSavePicture (same as the live filter's Capture, but in Photo
 
 Joystick and "Run" button are built in hud.ts and shown only in 'photoWorld'. The "Tilt to look" toggle is a small button (at least 48 by 48 px) near the top right, with the text "Tilt to look" and a toggle state (aria-pressed). When tapped, it calls onTiltToggle(enabled: boolean).
 
-Styles: the joystick and buttons follow the same rules as the rest of the HUD (at least 48 by 48 px, background #2B2140, 2 px solid #4DFFC3 border, text #E6DFD0, border-radius 24 px).
+Styles: the joystick and buttons follow the same rules as the rest of the HUD (at least 48 by 48 px, background #2B2140, 2 px solid #4DFFC3 border, text #E6DFD0, border-radius 24 px). The joystick ring and stick, the Run button and the Tilt to look toggle have touch-action: none, user-select: none, -webkit-user-select: none, -webkit-touch-callout: none and pointer-events: auto. pointer-events: auto is needed because #overlay has pointer-events: none and children inherit it. hud.css adds html, body { overscroll-behavior: none; } so that a drag starting on a HUD button cannot trigger pull-to-refresh on Android Chrome.
 
 ## Testing strategy
 
@@ -533,6 +536,12 @@ For any position, player and terrainBlocks, let target = fleeDirection(position,
 
 For any integers cols and rows in [24, 96] and any aspect in [0.3, 3], let t = tan(cameraFovDeg({ cols, rows }, aspect) * Math.PI / 360), ex = tan(30 deg) / (t * aspect) and ey = tan(30 deg) * rows / cols / t. Then ex <= 1 + 1e-9, ey <= 1 + 1e-9, and Math.max(ex, ey) equals 1 within 1e-9.
 
+Unit tests for cameraFovDeg:
+
+- cameraFovDeg({ cols: 96, rows: 72 }, 16 / 9) is 46.83, within 0.01.
+- cameraFovDeg({ cols: 96, rows: 72 }, 411 / 914) is 104.17, within 0.01.
+- cameraFovDeg({ cols: 96, rows: 72 }, 0) is 60.
+
 ## Notices
 
 | Case | Text |
@@ -558,6 +567,6 @@ For any integers cols and rows in [24, 96] and any aspect in [0.3, 3], let t = t
 9. The player cannot leave the box from 4 metres beside the viewpoint to the far wall.
 10. Ghosts wander in the free space (a box from -3 to 3 on X, 0.5 to 2.5 on Y, -3 to 1 on Z, at least 0.5 m from any terrain block).
 11. Ghosts flee when the player is within 1.2 metres and return to wandering when the player is farther than 2 metres.
-12. All motion (reveal wave, lantern flicker, drifting specks, ghost bobbing) stops when reduced motion is on.
-13. Undo restores both player block changes and knocked-out terrain blocks in one shared history.
+12. All motion (reveal wave, lantern flicker, drifting specks, ghost bobbing) stops when reduced motion is on. Create one Euler, one Quaternion, one Matrix4, one Vector3 and one Color at start and reuse them in the render loop and reveal wave.
+13. Undo restores both player block changes and knocked-out terrain blocks in one shared history. Add UnpickEffect.startBox(position, quaternion, size, color, nowMs): set object.position and quaternion, scale the 0.1 m box and edge lines by size / 0.1, and use a cloned neutral material tinted with color. Terrain knock-outs call startBox.
 14. Clear removes only player blocks, not terrain.

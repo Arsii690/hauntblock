@@ -9,7 +9,7 @@ import { BlocksMesh } from './scene/blocks-mesh';
 import { UnpickEffect } from './scene/unpick-effect';
 import { createHud, Hud, HudHandlers } from './ui/hud';
 import { startViewer, ModeHooks } from './modes/viewer';
-import { startFilter, FilterHooks, setBlockSize, setSpook, captureImage, flipCamera } from './modes/live-filter';
+import { startFilter, FilterHooks, setBlockSize, setSpook, captureImage, flipCamera, getLastCapture } from './modes/live-filter';
 
 // DOM elements
 const app = document.getElementById('app')!;
@@ -33,7 +33,9 @@ const content = blocks.group;
 content.add(unpickEffect.object);
 
 // Create HUD
-const hud = createHud(overlay, {
+let hudHandlers: HudHandlers;
+
+const hud = createHud(overlay, hudHandlers = {
   onType: (t: BlockType) => {
     selectedType = t;
     hud.setType(t);
@@ -201,6 +203,71 @@ const hud = createHud(overlay, {
   },
   onSpook: (value: number) => {
     setSpook(value);
+  },
+  onPhotoWorld: () => {
+    // Update the "Use last capture" button based on whether there's a capture
+    const hasCapture = getLastCapture() !== null;
+    hud.updateUseLastCaptureButton(hasCapture);
+    hud.showPhotoInputPanel();
+  },
+  onPhotoWorldCancel: () => {
+    hud.setMode('home');
+  },
+  onPhotoChosen: async (source: Blob | File) => {
+    try {
+      // Decode the image with createImageBitmap
+      const bitmap = await createImageBitmap(source);
+      
+      // Compute target size (limit long side to 1024 px)
+      const longSide = Math.max(bitmap.width, bitmap.height);
+      const scale = longSide > 1024 ? 1024 / longSide : 1;
+      const targetW = Math.round(bitmap.width * scale);
+      const targetH = Math.round(bitmap.height * scale);
+      
+      // Create a canvas and draw the bitmap scaled
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        hud.notice('Could not open that photo.');
+        bitmap.close();
+        return;
+      }
+      ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+      
+      // Get image data
+      const imageData = ctx.getImageData(0, 0, targetW, targetH);
+      
+      // Create a new bitmap from the canvas
+      const finalBitmap = await createImageBitmap(canvas);
+      
+      // Close the original bitmap
+      bitmap.close();
+      
+      // Hide the panel
+      hud.setMode('home');
+      
+      // Call startPhotoWorld (this will error for now since it doesn't exist)
+      // startPhotoWorld(renderer, overlay, finalBitmap, imageData, { notice: hud.notice, onHome: handlers.onHome });
+      
+      // For now, just show a notice that it would start
+      hud.notice('Photo world would start here (not implemented yet).');
+      
+      // Clean up
+      finalBitmap.close();
+    } catch (err) {
+      console.error('Photo decode error:', err);
+      hud.notice('Could not open that photo.');
+    }
+  },
+  onUseLastCapture: () => {
+    const capture = getLastCapture();
+    if (capture === null) {
+      return; // Button should be disabled
+    }
+    // Call onPhotoChosen with the capture blob
+    hudHandlers.onPhotoChosen(capture);
   },
 });
 

@@ -8,3 +8,5 @@ dist/
 assets/_candidates/
 assets/_review/
 docs/asset-log.md
+/out/
+/raw/

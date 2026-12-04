@@ -16,6 +16,10 @@ export interface HudHandlers {
   onFlip(): void;
   onBlockSize(value: number): void;
   onSpook(value: number): void;
+  onPhotoWorld(): void;
+  onPhotoWorldCancel(): void;
+  onPhotoChosen(source: Blob | File): void;
+  onUseLastCapture(): void;
 }
 
 export interface Hud {
@@ -24,6 +28,8 @@ export interface Hud {
   setMode(mode: 'home' | 'viewer' | 'filter'): void;
   notice(text: string): void;
   setStartViewerCallback(callback: () => void): void;
+  showPhotoInputPanel(): void;
+  updateUseLastCaptureButton(hasCapture: boolean): void;
 }
 
 interface BlockInfo {
@@ -44,6 +50,7 @@ let currentTool: Tool = 'build';
 let currentMode: 'home' | 'viewer' | 'filter' = 'home';
 let clearConfirmTimeout: number | null = null;
 let fileInput: HTMLInputElement | null = null;
+let photoInputPanel: HTMLElement | null = null;
 
 // Filter state
 let blockSize = 24;
@@ -77,6 +84,10 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
   // Create filter panel
   const filterPanel = createFilterPanel(handlers);
   overlay.appendChild(filterPanel);
+
+  // Create photo input panel
+  photoInputPanel = createPhotoInputPanel(handlers);
+  overlay.appendChild(photoInputPanel);
 
   // Set up keyboard shortcuts (only outside filter mode)
   setupKeyboardShortcuts(handlers);
@@ -112,6 +123,32 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
     setStartViewerCallback(callback: () => void): void {
       startViewerCallback = callback;
     },
+    showPhotoInputPanel(): void {
+      if (photoInputPanel) {
+        // Hide other panels
+        const homePanelEl = overlay.querySelector('.home-panel') as HTMLElement;
+        const viewerPanelEl = overlay.querySelector('.viewer-panel') as HTMLElement;
+        const filterPanelEl = overlay.querySelector('.filter-panel') as HTMLElement;
+        if (homePanelEl) homePanelEl.style.display = 'none';
+        if (viewerPanelEl) viewerPanelEl.style.display = 'none';
+        if (filterPanelEl) filterPanelEl.style.display = 'none';
+        photoInputPanel.style.display = 'flex';
+      }
+    },
+    updateUseLastCaptureButton(hasCapture: boolean): void {
+      const useLastBtn = overlay.querySelector('.use-last-btn') as HTMLButtonElement;
+      if (useLastBtn) {
+        if (hasCapture) {
+          useLastBtn.disabled = false;
+          useLastBtn.style.opacity = '1';
+          useLastBtn.style.cursor = 'pointer';
+        } else {
+          useLastBtn.disabled = true;
+          useLastBtn.style.opacity = '0.5';
+          useLastBtn.style.cursor = 'not-allowed';
+        }
+      }
+    },
   };
 
   function setModeInternal(mode: 'home' | 'viewer' | 'filter'): void {
@@ -124,6 +161,7 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
     if (homePanelEl) homePanelEl.style.display = 'none';
     if (viewerPanelEl) viewerPanelEl.style.display = 'none';
     if (filterPanelEl) filterPanelEl.style.display = 'none';
+    if (photoInputPanel) photoInputPanel.style.display = 'none';
 
     aim.style.display = 'none';
     overlay.classList.remove('unpick');
@@ -204,9 +242,9 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
     content.appendChild(buildAnywhereButton);
 
     const photoWorldButton = document.createElement('button');
-    photoWorldButton.className = 'btn home-btn disabled';
-    photoWorldButton.textContent = 'Photo world, coming soon';
-    photoWorldButton.disabled = true;
+    photoWorldButton.className = 'btn home-btn';
+    photoWorldButton.textContent = 'Photo world';
+    photoWorldButton.addEventListener('click', () => handlers.onPhotoWorld());
     content.appendChild(photoWorldButton);
 
     panel.appendChild(content);
@@ -410,6 +448,104 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
 
     panel.appendChild(slidersContainer);
 
+    return panel;
+  }
+
+  function createPhotoInputPanel(handlers: HudHandlers): HTMLElement {
+    const panel = document.createElement('div');
+    panel.className = 'panel photo-input-panel';
+    panel.style.display = 'none';
+
+    // Close button in top right
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'btn photo-close-btn';
+    closeBtn.setAttribute('aria-label', 'Close');
+    
+    const closeSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    closeSvg.setAttribute('width', '16');
+    closeSvg.setAttribute('height', '16');
+    closeSvg.setAttribute('viewBox', '0 0 16 16');
+    
+    const line1 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line1.setAttribute('x1', '2');
+    line1.setAttribute('y1', '2');
+    line1.setAttribute('x2', '14');
+    line1.setAttribute('y2', '14');
+    line1.setAttribute('stroke', '#E6DFD0');
+    line1.setAttribute('stroke-width', '2');
+    
+    const line2 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line2.setAttribute('x1', '14');
+    line2.setAttribute('y1', '2');
+    line2.setAttribute('x2', '2');
+    line2.setAttribute('y2', '14');
+    line2.setAttribute('stroke', '#E6DFD0');
+    line2.setAttribute('stroke-width', '2');
+    
+    closeSvg.appendChild(line1);
+    closeSvg.appendChild(line2);
+    closeBtn.appendChild(closeSvg);
+    closeBtn.addEventListener('click', () => handlers.onPhotoWorldCancel());
+    panel.appendChild(closeBtn);
+
+    const content = document.createElement('div');
+    content.className = 'photo-input-content';
+
+    // Take a photo button
+    const takeLabel = document.createElement('label');
+    takeLabel.className = 'btn home-btn';
+    takeLabel.textContent = 'Take a photo';
+    
+    const takeInput = document.createElement('input');
+    takeInput.type = 'file';
+    takeInput.accept = 'image/*';
+    takeInput.capture = 'environment';
+    takeInput.style.position = 'absolute';
+    takeInput.style.width = '1px';
+    takeInput.style.height = '1px';
+    takeInput.style.opacity = '0';
+    takeInput.style.pointerEvents = 'none';
+    takeInput.addEventListener('change', () => {
+      if (takeInput.files && takeInput.files.length > 0) {
+        handlers.onPhotoChosen(takeInput.files[0]);
+        takeInput.value = '';
+      }
+    });
+    
+    takeLabel.appendChild(takeInput);
+    content.appendChild(takeLabel);
+
+    // Choose a photo button
+    const chooseLabel = document.createElement('label');
+    chooseLabel.className = 'btn home-btn';
+    chooseLabel.textContent = 'Choose a photo';
+    
+    const chooseInput = document.createElement('input');
+    chooseInput.type = 'file';
+    chooseInput.accept = 'image/*';
+    chooseInput.style.position = 'absolute';
+    chooseInput.style.width = '1px';
+    chooseInput.style.height = '1px';
+    chooseInput.style.opacity = '0';
+    chooseInput.style.pointerEvents = 'none';
+    chooseInput.addEventListener('change', () => {
+      if (chooseInput.files && chooseInput.files.length > 0) {
+        handlers.onPhotoChosen(chooseInput.files[0]);
+        chooseInput.value = '';
+      }
+    });
+    
+    chooseLabel.appendChild(chooseInput);
+    content.appendChild(chooseLabel);
+
+    // Use last capture button (initially disabled)
+    const useLastBtn = document.createElement('button');
+    useLastBtn.className = 'btn home-btn use-last-btn';
+    useLastBtn.textContent = 'Use last capture';
+    useLastBtn.addEventListener('click', () => handlers.onUseLastCapture());
+    content.appendChild(useLastBtn);
+
+    panel.appendChild(content);
     return panel;
   }
 

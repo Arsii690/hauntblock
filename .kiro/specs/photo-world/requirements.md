@@ -1,6 +1,6 @@
 # Introduction
 
-Hauntblock Photo world turns any photo into an explorable 3D block world. Players take or choose a photo, see it transform into perspective-fitted stitched blocks with the Hollow glowing through any gaps, walk through the world, build and unpick blocks, knock out pieces of the photo to reveal the Hollow, and meet shy candle ghosts. The experience runs in a web browser on every modern phone and laptop, iPhone included.
+Hauntblock Photo world turns any photo into an explorable 3D block world. Players take or choose a photo, see it transform into perspective-fitted stitched blocks with the Hollow glowing through any gaps, walk through the world, build and unpick blocks, knock out pieces of the photo to reveal the Hollow, and meet shy candle ghosts. The experience runs in a web browser on every modern phone and laptop, iPhone included. Minimum: iOS 16.4 Safari, Chrome 121 on Android, current desktop Chrome, Safari and Firefox.
 
 # Glossary
 
@@ -65,7 +65,7 @@ Acceptance criteria:
 2. FOR each cell, THE SYSTEM SHALL average the photo colour and the depth of its region.
 3. THE SYSTEM SHALL convert depth to distance in metres using a fixed formula, with 0.9 m nearest and 8 m farthest.
 4. THE SYSTEM SHALL build one block per cell, centred at its unprojected 3D point, facing the origin, whose width and height equal the cell's footprint at that distance.
-5. THE SYSTEM SHALL set each block's depth to the larger of its width and the depth gap to its farthest neighbour, so neighbours at different depths close the cracks between them.
+5. THE SYSTEM SHALL keep each block's front face on the photo surface and extend the extra depth away from the camera: depthZ = max(width, maxGap); position = unproject(col, row, dist + depthZ / 2, dims); width and height stay cellFootprint at dist.
 6. THE SYSTEM SHALL grade each block's colour toward the palette at a fixed strength of 0.35, so the world matches the live filter but keeps the photo recognisable.
 
 ## 4. Rendering the world
@@ -114,6 +114,7 @@ Acceptance criteria:
 4. ON iOS, WHEN the player taps "Tilt to look", THE SYSTEM SHALL request permission first.
 5. THE SYSTEM SHALL combine tilt and drag, with drag adding a yaw offset.
 6. THE SYSTEM SHALL keep the player's eye height fixed at the photo's viewpoint.
+7. WHILE the player holds the joystick with one finger, WHEN the player drags on empty screen with another finger, THE SYSTEM SHALL rotate yaw and pitch.
 
 ## 8. Moving
 
@@ -133,7 +134,7 @@ As a player, I want to stay outside terrain blocks, so that movement feels const
 
 Acceptance criteria:
 
-1. THE SYSTEM SHALL prevent the player from moving closer than 0.3 metres to any terrain block.
+1. THE SYSTEM SHALL prevent the player from moving closer than 0.3 metres to any terrain block, or if moving closer is not possible, SHALL allow moves that do not reduce the distance to the nearest block, so the player can never be stuck.
 2. THE SYSTEM SHALL prevent the player from leaving a box from 4 metres beside the viewpoint to the far wall.
 3. THE SYSTEM SHALL use a simple spatial hash of terrain block bounds for collision.
 

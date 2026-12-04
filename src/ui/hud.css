@@ -155,6 +155,60 @@
   cursor: not-allowed;
 }
 
+/* Photo input panel */
+.photo-input-panel {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.photo-input-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(14, 11, 22, 0.7);
+}
+
+.photo-close-btn {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+
+.photo-input-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 20px;
+  padding: 40px;
+  max-width: 320px;
+  background: var(--rotten-wood-dark);
+  border: 3px solid var(--old-wood);
+  border-radius: 16px;
+}
+
+.photo-input-content .btn {
+  width: 100%;
+  font-size: 16px;
+  padding: 16px 24px;
+}
+
+
 /* Thread Shelf */
 .thread-shelf {
   display: flex;
