@@ -13,7 +13,6 @@ import {
   WebGLRenderer,
   Color,
   Vector3,
-  Box3,
   HemisphereLight,
   DirectionalLight,
 } from 'three';
@@ -21,6 +20,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createBlockMaterials } from './block-textures';
 import { BlocksMesh } from './blocks-mesh';
 import { sampleBuild } from '../core/sample';
+import { cellCenter } from '../core/grid';
 
 export interface AttractScene {
   scene: Scene;
@@ -39,23 +39,30 @@ export function createAttractScene(renderer: WebGLRenderer): AttractScene {
   // Create the sample build
   const materials = createBlockMaterials(Math.random);
   const blocks = new BlocksMesh(materials);
-  blocks.sync(sampleBuild());
+  const buildBlocks = sampleBuild();
+  blocks.sync(buildBlocks);
   scene.add(blocks.group);
 
-  // Compute bounding box of the build
-  const box = new Box3();
-  blocks.group.traverse((obj) => {
-    if (obj instanceof Mesh) {
-      box.expandByObject(obj);
-    }
-  });
+  // Compute bounding box from the sample build's cells
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  
+  for (const { cell } of buildBlocks) {
+    const center = cellCenter(cell);
+    minX = Math.min(minX, center.x - 0.05);
+    minY = Math.min(minY, center.y - 0.05);
+    minZ = Math.min(minZ, center.z - 0.05);
+    maxX = Math.max(maxX, center.x + 0.05);
+    maxY = Math.max(maxY, center.y + 0.05);
+    maxZ = Math.max(maxZ, center.z + 0.05);
+  }
 
   // Compute center and radius
-  const center = new Vector3();
-  box.getCenter(center);
-  const size = new Vector3();
-  box.getSize(size);
-  const radius = Math.max(size.length() / 2, 0.3);
+  const center = new Vector3((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2);
+  const sizeX = maxX - minX;
+  const sizeY = maxY - minY;
+  const sizeZ = maxZ - minZ;
+  const radius = Math.sqrt(sizeX * sizeX + sizeY * sizeY + sizeZ * sizeZ) / 2;
 
   // Create camera
   const camera = new PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.01, 100);
@@ -131,7 +138,7 @@ export function createAttractScene(renderer: WebGLRenderer): AttractScene {
   controls.target.copy(center);
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   controls.autoRotate = !reducedMotion;
-  controls.autoRotateSpeed = 9;
+  controls.autoRotateSpeed = 1.5;
   controls.maxPolarAngle = Math.PI / 2 - 0.05;
   controls.minDistance = 0.15;
   controls.maxDistance = 8;
@@ -141,10 +148,14 @@ export function createAttractScene(renderer: WebGLRenderer): AttractScene {
   const resizeHandler = (): void => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
   };
 
   // Start and stop functions
   const start = (): void => {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
     window.addEventListener('resize', resizeHandler);
     renderer.setAnimationLoop((time) => {
       if (!reducedMotion) {

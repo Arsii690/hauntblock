@@ -16,6 +16,7 @@ import {
   Matrix4,
   Color,
   Group,
+  Mesh,
   SphereGeometry,
   BoxGeometry,
   CylinderGeometry,
@@ -235,41 +236,37 @@ export function startPhotoWorld(
       const createGhost = (startX: number, startY: number, startZ: number): { group: Group; state: GhostState } => {
         const group = new Group();
         
-        const bodyGeometry = new SphereGeometry(0.15, 16, 16);
+        const bodyGeometry = new SphereGeometry(0.22, 16, 16);
         const bodyMaterial = new MeshStandardMaterial({
           color: '#A69FB8',
           emissive: '#A69FB8',
           emissiveIntensity: 0.35,
           transparent: true,
-          opacity: 0.7,
+          opacity: 0.75,
+          depthWrite: false,
         });
-        const body = new Points(bodyGeometry.toNonIndexed(), new PointsMaterial({ 
-          color: '#A69FB8', 
-          size: 0.003, 
-          transparent: true, 
-          opacity: 0.7 
-        }));
-        body.scale.set(1, 1.5, 1);
+        const body = new Mesh(bodyGeometry, bodyMaterial);
+        body.scale.set(1, 1.3, 1);
         group.add(body);
         
-        const leftEyeGeometry = new BoxGeometry(0.04, 0.06, 0.02);
+        const leftEyeGeometry = new BoxGeometry(0.06, 0.08, 0.045);
         const eyeMaterial = new MeshStandardMaterial({
           color: '#FFB547',
           emissive: '#FFB547',
           emissiveIntensity: 1,
         });
-        const leftEye = new Points(leftEyeGeometry.toNonIndexed(), new PointsMaterial({ color: '#FFB547', size: 0.003, transparent: true }));
+        const leftEye = new Mesh(leftEyeGeometry, eyeMaterial);
         leftEye.position.set(-0.06, 0.1, 0.14);
         group.add(leftEye);
         
-        const rightEyeGeometry = new BoxGeometry(0.03, 0.05, 0.02);
-        const rightEye = new Points(rightEyeGeometry.toNonIndexed(), new PointsMaterial({ color: '#FFB547', size: 0.003, transparent: true }));
+        const rightEyeGeometry = new BoxGeometry(0.06, 0.08, 0.045);
+        const rightEye = new Mesh(rightEyeGeometry, eyeMaterial);
         rightEye.position.set(0.05, 0.08, 0.14);
         group.add(rightEye);
         
-        const candleGeometry = new CylinderGeometry(0.02, 0.025, 0.12, 8);
+        const candleGeometry = new CylinderGeometry(0.03, 0.03, 0.16, 8);
         const candleMaterial = new MeshStandardMaterial({ color: '#EBD3A8' });
-        const candle = new Points(candleGeometry.toNonIndexed(), new PointsMaterial({ color: '#EBD3A8', size: 0.003, transparent: true }));
+        const candle = new Mesh(candleGeometry, candleMaterial);
         candle.position.set(0.02, 0.25, 0);
         candle.rotation.z = 0.1;
         group.add(candle);
@@ -283,7 +280,7 @@ export function startPhotoWorld(
         });
         const flame = new Sprite(flameMaterial);
         flame.position.set(0.02, 0.32, 0);
-        flame.scale.set(0.08, 0.08, 1);
+        flame.scale.set(0.12, 0.12, 1);
         group.add(flame);
         
         group.position.set(startX, startY, startZ);
