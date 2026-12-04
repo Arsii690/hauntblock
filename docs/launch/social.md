@@ -6,7 +6,7 @@
 
 ## X Option 1 (Technical)
 
-#KiroweenHackathon26 I built Hauntblock: turn your phone camera into spooky blocks, walk through photos as 3D worlds. Every line written by Kiro with spec-driven dev + 25 property tests (200 runs each). Caught raycast bugs. Live: https://arsii690.github.io/hauntblock/ Code: https://github.com/Arsii690/hauntblock
+#KiroweenHackathon26 I built Hauntblock: turn your phone camera into spooky blocks, walk through photos as 3D worlds. Every line written by Kiro with spec-driven dev + 35 property tests (200 runs each). Caught raycast bugs. Live: https://arsii690.github.io/hauntblock/ Code: https://github.com/Arsii690/hauntblock
 
 (269 characters)
 
@@ -22,7 +22,7 @@
 
 ## X Option 3 (AI workflow angle)
 
-#KiroweenHackathon26 Hauntblock: spooky block camera filter + walkable photo worlds. Built with Kiro's custom agents (spec-writer, builder, publisher, writer, producer, lead) + 25 property tests. Fast-check caught edge cases. Every commit by Kiro's publisher. Live: https://arsii690.github.io/hauntblock/ Code: https://github.com/Arsii690/hauntblock
+#KiroweenHackathon26 Hauntblock: spooky block camera filter + walkable photo worlds. Built with Kiro's custom agents (spec-writer, builder, publisher, writer, producer, lead) + 35 property tests. Fast-check caught edge cases. Every commit by Kiro's publisher. Live: https://arsii690.github.io/hauntblock/ Code: https://github.com/Arsii690/hauntblock
 
 (280 characters)
 
@@ -42,7 +42,7 @@ Everything runs in the browser. No app store, no servers, no uploads.
 **How I used Kiro:**
 - Spec-driven: Every feature started with requirements.md, design.md, and tasks.md. The spec-writer agent wrote the spec first, I reviewed it, then the builder implemented.
 - Custom agents: I defined six agents with narrow permissions: spec-writer (writes specs, can't write code), builder (writes code, can't write specs), publisher (deploys), writer (documents), producer (launch materials), and lead (coordinates). The lead was added after the main features were built. Early workflow tests revealed a constraint: when the lead tried to delegate file writes to subagents in Kiro's headless mode, permission checks refused those writes. The solution was to run each agent as a separate headless Kiro process instead. Honest lesson about tooling limits.
-- Property-based testing: Every invariant got a fast-check property test with 200 runs. 25 tests, 129 test cases. They caught real bugs like a raycast counterexample during task 4.
+- Property-based testing: Every invariant got a fast-check property test with 200 runs. 35 tests, 166 test cases. They caught real bugs like a raycast counterexample during task 4.
 - Steering files: Persistent rules (art-direction.md, product.md, structure.md, tech.md) that applied to every session. Once I wrote "WebXR was removed," Kiro never tried to add it back.
 
 **What I learned:**

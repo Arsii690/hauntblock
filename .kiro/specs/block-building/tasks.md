@@ -85,7 +85,7 @@
     - iPhone (`npm run dev -- --host`, open the Network URL in Safari): the AR not supported notice shows, and touch orbits, places and unpicks.
     - Galaxy A32 (WebXR needs a secure context: connect by USB, run `adb reverse tcp:5173 tcp:5173`, open http://localhost:5173 in Chrome): the start options and the reminder show; Build in your room starts live mode; the surface notice shows until a surface is found; the aiming loop and the ghost show; taps place and stack blocks; Unpick removes one; blocks stay put when you look away and back; Exit AR returns to Play Anywhere with the same build.
 
-- [ ] 14. Final check
+- [x] 14. Final check
   - Run: npm test, npm run typecheck, npm run build; fix failures; report the bundle size
   - Properties: none
   - Requirements: none

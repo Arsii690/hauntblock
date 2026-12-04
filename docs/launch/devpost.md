@@ -78,13 +78,12 @@ The lead agent was added on 4 December after the main features were built. Early
 - Kiro fixed each issue.
 
 **Numbers:**
-- 3 specs in .kiro/specs: block-building (stage 1), live-filter, photo-world
+- 4 specs in .kiro/specs: block-building (14 of 15 tasks checked), live-filter (7 of 7), photo-world (9 of 9), polish (5 of 5)
 - Steering files in .kiro/steering: art-direction.md, product.md, structure.md, tech.md, original-look.md
 - 6 custom agents in .kiro/agents with permission rules
-- 9 test files with 129 test cases
-- 25 fast-check property tests (fc.assert, 200 runs each)
-- 12 commits so far, all run by Kiro's publisher agent
-- Photo world adds more tests [CHECK after phase 2]
+- 166 tests in 15 test files
+- 35 fast-check property tests (fc.assert, 200 runs each)
+- 30 commits, all run by Kiro's publisher agent
 
 **Model choice:** The brief's rule was to use the cheapest model that passes, moving up only after two failures. Qwen3-coder-next failed its first tasks twice each (tasks 2 to 5). MiniMax M2.5 then passed most tasks on the first try and became the default. Claude Sonnet 4.5 was used where MiniMax failed twice or where browser testing showed runtime bugs (the raycast rewrite, the live filter shader, Photo world).
 

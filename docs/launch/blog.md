@@ -110,7 +110,7 @@ This test generates 200 random sequences of up to 50 operations on the depth sch
 
 Property test P6 (raycast matches slab brute-force for random data) caught a bug during task 4: a counterexample that caused the traversal to fail before it was fixed. Claude Code's review workflows (throwaway proof tests plus a second reviewer trying to disprove each finding) later caught raycast hangs on tiny or huge directions, NaN maxDistance, and huge origins.
 
-The test generated 200 random scenarios: sets of blocks, origins, directions, and max distances. For each, it ran the optimized raycast and a slow but obviously correct slab intersection test on every block. When they disagreed, fast-check shrank the input to the smallest failing case.
+The test generated 200 random scenarios per run: sets of blocks, origins, directions, and max distances. For each, it ran the optimized raycast and a slow but obviously correct slab intersection test on every block. When they disagreed, fast-check shrank the input to the smallest failing case.
 
 ## Steering Files
 
@@ -134,7 +134,7 @@ Steering files enforce consistency across dozens of sessions without me repeatin
 
 ## What I Learned
 
-1. **Property-based tests find edge cases.** 25 property tests, 200 runs each. They caught real bugs with minimal reproduction cases.
+1. **Property-based tests find edge cases.** 35 property tests, 200 runs each. They caught real bugs with minimal reproduction cases.
 
 2. **Spec-driven development makes the AI's work verifiable.** Every feature has a requirements file I can check, a design file with invariants, and tests that prove they hold. I don't have to trust the AI; I can verify it.
 
