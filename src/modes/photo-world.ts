@@ -14,6 +14,15 @@ import {
   Quaternion,
   Matrix4,
   Color,
+  Group,
+  SphereGeometry,
+  BoxGeometry,
+  CylinderGeometry,
+  Sprite,
+  SpriteMaterial,
+  SRGBColorSpace,
+  AdditiveBlending,
+  CanvasTexture,
 } from 'three';
 import { gridDims, cameraFovDeg } from '../world/grid-math';
 import { buildTerrain, revealOrder, TerrainBlock } from '../world/terrain-builder';
@@ -23,6 +32,7 @@ import { createHollow } from '../scene/hollow';
 import { addAtmosphere } from '../scene/atmosphere';
 import { buildSpatialHash, distanceToBox } from '../world/collision';
 import { deviceOrientationToQuaternion } from '../world/device-orientation';
+import { chooseWanderTarget, fleeDirection } from '../world/ghost-ai';
 import { BlockWorld } from '../core/world';
 import { BlocksMesh } from '../scene/blocks-mesh';
 import { createBlockMaterials } from '../scene/block-textures';
@@ -192,6 +202,132 @@ export function startPhotoWorld(
       const dust = new Points(dustGeometry, dustMaterial);
       scene.add(dust);
 
+      // Create ghosts
+      interface GhostState {
+        mode: 'wander' | 'flee';
+        target: { x: number; y: number; z: number } | null;
+        bobOffset: number;
+        spinning: boolean;
+        spinStartTime: number;
+        spinStartRotation: number;
+        baseY: number;
+      }
+
+      const createGhostFlameTexture = (): CanvasTexture => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 32;
+        canvas.height = 32;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Could not create canvas context');
+        
+        const gradient = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+        gradient.addColorStop(0, 'rgba(255, 241, 193, 1)');
+        gradient.addColorStop(1, 'rgba(255, 241, 193, 0)');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 32, 32);
+        
+        const texture = new CanvasTexture(canvas);
+        texture.colorSpace = SRGBColorSpace;
+        return texture;
+      };
+
+      const createGhost = (startX: number, startY: number, startZ: number): { group: Group; state: GhostState } => {
+        const group = new Group();
+        
+        const bodyGeometry = new SphereGeometry(0.15, 16, 16);
+        const bodyMaterial = new MeshStandardMaterial({
+          color: '#7A6E93',
+          transparent: true,
+          opacity: 0.7,
+        });
+        const body = new Points(bodyGeometry.toNonIndexed(), new PointsMaterial({ color: '#7A6E93', size: 0.003, transparent: true, opacity: 0.7 }));
+        body.scale.set(1, 1.5, 1);
+        group.add(body);
+        
+        const leftEyeGeometry = new BoxGeometry(0.04, 0.06, 0.02);
+        const eyeMaterial = new MeshStandardMaterial({
+          color: '#FFB547',
+          emissive: '#FFB547',
+          emissiveIntensity: 1,
+        });
+        const leftEye = new Points(leftEyeGeometry.toNonIndexed(), new PointsMaterial({ color: '#FFB547', size: 0.003, transparent: true }));
+        leftEye.position.set(-0.06, 0.1, 0.14);
+        group.add(leftEye);
+        
+        const rightEyeGeometry = new BoxGeometry(0.03, 0.05, 0.02);
+        const rightEye = new Points(rightEyeGeometry.toNonIndexed(), new PointsMaterial({ color: '#FFB547', size: 0.003, transparent: true }));
+        rightEye.position.set(0.05, 0.08, 0.14);
+        group.add(rightEye);
+        
+        const candleGeometry = new CylinderGeometry(0.02, 0.025, 0.12, 8);
+        const candleMaterial = new MeshStandardMaterial({ color: '#EBD3A8' });
+        const candle = new Points(candleGeometry.toNonIndexed(), new PointsMaterial({ color: '#EBD3A8', size: 0.003, transparent: true }));
+        candle.position.set(0.02, 0.25, 0);
+        candle.rotation.z = 0.1;
+        group.add(candle);
+        
+        const flameTexture = createGhostFlameTexture();
+        const flameMaterial = new SpriteMaterial({
+          map: flameTexture,
+          transparent: true,
+          blending: AdditiveBlending,
+          depthWrite: false,
+        });
+        const flame = new Sprite(flameMaterial);
+        flame.position.set(0.02, 0.32, 0);
+        flame.scale.set(0.08, 0.08, 1);
+        group.add(flame);
+        
+        group.position.set(startX, startY, startZ);
+        
+        const state: GhostState = {
+          mode: 'wander',
+          target: null,
+          bobOffset: Math.random() * Math.PI * 2,
+          spinning: false,
+          spinStartTime: 0,
+          spinStartRotation: 0,
+          baseY: startY,
+        };
+        
+        return { group, state };
+      };
+
+      const findValidGhostPosition = (): { x: number; y: number; z: number } => {
+        for (let attempt = 0; attempt < 100; attempt++) {
+          const x = (Math.random() - 0.5) * 6;
+          const y = Math.random() * 2 + 0.5;
+          const z = (Math.random() - 0.5) * 4;
+          const point = { x, y, z };
+          
+          let valid = true;
+          for (const block of blocks) {
+            if (!terrainMesh.isHidden(block.cellIndex)) {
+              const dx = x - block.position.x;
+              const dy = y - block.position.y;
+              const dz = z - block.position.z;
+              const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+              if (dist < 0.5) {
+                valid = false;
+                break;
+              }
+            }
+          }
+          
+          if (valid) return point;
+        }
+        
+        return { x: 0, y: 1.5, z: -1 };
+      };
+
+      const ghosts: { group: Group; state: GhostState }[] = [];
+      for (let i = 0; i < 4; i++) {
+        const pos = findValidGhostPosition();
+        const ghost = createGhost(pos.x, pos.y, pos.z);
+        ghosts.push(ghost);
+        scene.add(ghost.group);
+      }
+
       // Create player world and blocks
       const world = new BlockWorld();
       const blockMaterials = createBlockMaterials(Math.random);
@@ -330,127 +466,138 @@ export function startPhotoWorld(
             ndcVector.set(ndcX, ndcY);
             raycaster.setFromCamera(ndcVector, camera);
 
-            // Raycast player blocks
-            const playerHit = raycastBlocks(
-              camera.position,
-              raycaster.ray.direction,
-              20,
-              (c) => world.get(c) !== null
-            );
+            // Check for ghost tap first
+            let ghostTapped = false;
+            for (const ghost of ghosts) {
+              const dx = raycaster.ray.origin.x - ghost.group.position.x;
+              const dy = raycaster.ray.origin.y - ghost.group.position.y;
+              const dz = raycaster.ray.origin.z - ghost.group.position.z;
+              const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+              
+              if (dist < 20) {
+                const t = raycaster.ray.direction.dot(
+                  new Vector3(
+                    ghost.group.position.x - raycaster.ray.origin.x,
+                    ghost.group.position.y - raycaster.ray.origin.y,
+                    ghost.group.position.z - raycaster.ray.origin.z
+                  )
+                );
+                
+                if (t > 0) {
+                  const closestPoint = new Vector3(
+                    raycaster.ray.origin.x + raycaster.ray.direction.x * t,
+                    raycaster.ray.origin.y + raycaster.ray.direction.y * t,
+                    raycaster.ray.origin.z + raycaster.ray.direction.z * t
+                  );
+                  
+                  const dxClosest = closestPoint.x - ghost.group.position.x;
+                  const dyClosest = closestPoint.y - ghost.group.position.y;
+                  const dzClosest = closestPoint.z - ghost.group.position.z;
+                  const distToGhost = Math.sqrt(dxClosest * dxClosest + dyClosest * dyClosest + dzClosest * dzClosest);
+                  
+                  if (distToGhost < 0.2) {
+                    ghost.state.spinning = true;
+                    ghost.state.spinStartTime = performance.now();
+                    ghost.state.spinStartRotation = ghost.group.rotation.y;
+                    hooks.notice('Boo! (it is shy)');
+                    setTimeout(() => hooks.notice(''), 2000);
+                    ghostTapped = true;
+                    break;
+                  }
+                }
+              }
+            }
 
-            // Raycast terrain
-            const terrainHit = terrainMesh.raycast(raycaster.ray, 20);
+            if (!ghostTapped) {
+              // Raycast player blocks
+              const playerHit = raycastBlocks(
+                camera.position,
+                raycaster.ray.direction,
+                20,
+                (c) => world.get(c) !== null
+              );
 
-            // Choose closer hit
-            let hitTerrain = false;
-            let hitPlayer = false;
-            let hitCell: Cell | null = null;
-            let hitNormal: Cell | null = null;
-            let hitTerrainCellIndex = -1;
-            let hitTerrainBlock: TerrainBlock | null = null;
+              // Raycast terrain
+              const terrainHit = terrainMesh.raycast(raycaster.ray, 20);
 
-            if (playerHit && terrainHit) {
-              if (terrainHit.distance < playerHit.distance) {
+              // Choose closer hit
+              let hitTerrain = false;
+              let hitPlayer = false;
+              let hitCell: Cell | null = null;
+              let hitNormal: Cell | null = null;
+              let hitTerrainCellIndex = -1;
+              let hitTerrainBlock: TerrainBlock | null = null;
+
+              if (playerHit && terrainHit) {
+                if (terrainHit.distance < playerHit.distance) {
+                  hitTerrain = true;
+                  hitTerrainCellIndex = terrainHit.block.cellIndex;
+                  hitTerrainBlock = terrainHit.block;
+                } else {
+                  hitPlayer = true;
+                  hitCell = playerHit.cell;
+                  hitNormal = playerHit.normal;
+                }
+              } else if (terrainHit) {
                 hitTerrain = true;
                 hitTerrainCellIndex = terrainHit.block.cellIndex;
                 hitTerrainBlock = terrainHit.block;
-              } else {
+              } else if (playerHit) {
                 hitPlayer = true;
                 hitCell = playerHit.cell;
                 hitNormal = playerHit.normal;
               }
-            } else if (terrainHit) {
-              hitTerrain = true;
-              hitTerrainCellIndex = terrainHit.block.cellIndex;
-              hitTerrainBlock = terrainHit.block;
-            } else if (playerHit) {
-              hitPlayer = true;
-              hitCell = playerHit.cell;
-              hitNormal = playerHit.normal;
-            }
 
-            const tool = hud.getTool();
-            const currentType = hud.getCurrentType();
+              const tool = hud.getTool();
+              const currentType = hud.getCurrentType();
 
-            if (tool === 'build') {
-              if (hitPlayer && hitCell && hitNormal) {
-                // Build on player block
-                const targetCell = cellOnFace({ cell: hitCell, normal: hitNormal, distance: 0 });
-                const result = world.place(targetCell, currentType);
-                if (result === 'placed') {
-                  // Record undo
-                  undoHistory.push({
-                    playerChanges: [{ cell: targetCell, before: null, after: currentType }],
-                    terrainCellIndex: null,
-                    terrainWasHidden: false,
-                  });
-                  if (undoHistory.length > 500) {
-                    undoHistory.shift();
-                  }
-                  // Update mesh
-                  const allBlocks: { cell: Cell; type: BlockType }[] = [];
-                  for (let x = -512; x <= 511; x++) {
-                    for (let y = -512; y <= 511; y++) {
-                      for (let z = -512; z <= 511; z++) {
-                        const c = { x, y, z };
-                        const t = world.get(c);
-                        if (t !== null) {
-                          allBlocks.push({ cell: c, type: t });
-                        }
-                      }
-                    }
-                  }
-                  blocksMesh.sync(allBlocks);
-                }
-              } else if (hitTerrain && hitTerrainBlock) {
-                // Build on terrain
-                const point = {
-                  x: hitTerrainBlock.position.x,
-                  y: hitTerrainBlock.position.y,
-                  z: hitTerrainBlock.position.z,
-                };
-                const normal = {
-                  x: -hitTerrainBlock.position.x,
-                  y: -hitTerrainBlock.position.y,
-                  z: -hitTerrainBlock.position.z,
-                };
-                const targetCell = cellOnSurface(point, normal);
-                const result = world.place(targetCell, currentType);
-                if (result === 'placed') {
-                  undoHistory.push({
-                    playerChanges: [{ cell: targetCell, before: null, after: currentType }],
-                    terrainCellIndex: null,
-                    terrainWasHidden: false,
-                  });
-                  if (undoHistory.length > 500) {
-                    undoHistory.shift();
-                  }
-                  const allBlocks: { cell: Cell; type: BlockType }[] = [];
-                  for (let x = -512; x <= 511; x++) {
-                    for (let y = -512; y <= 511; y++) {
-                      for (let z = -512; z <= 511; z++) {
-                        const c = { x, y, z };
-                        const t = world.get(c);
-                        if (t !== null) {
-                          allBlocks.push({ cell: c, type: t });
-                        }
-                      }
-                    }
-                  }
-                  blocksMesh.sync(allBlocks);
-                }
-              }
-            } else {
-              // Unpick
-              if (hitPlayer && hitCell) {
-                // Unpick player block
-                const type = world.get(hitCell);
-                if (type !== null) {
-                  const result = world.remove(hitCell);
-                  if (result === 'removed') {
-                    unpickEffect.start(hitCell, type, performance.now());
+              if (tool === 'build') {
+                if (hitPlayer && hitCell && hitNormal) {
+                  // Build on player block
+                  const targetCell = cellOnFace({ cell: hitCell, normal: hitNormal, distance: 0 });
+                  const result = world.place(targetCell, currentType);
+                  if (result === 'placed') {
+                    // Record undo
                     undoHistory.push({
-                      playerChanges: [{ cell: hitCell, before: type, after: null }],
+                      playerChanges: [{ cell: targetCell, before: null, after: currentType }],
+                      terrainCellIndex: null,
+                      terrainWasHidden: false,
+                    });
+                    if (undoHistory.length > 500) {
+                      undoHistory.shift();
+                    }
+                    // Update mesh
+                    const allBlocks: { cell: Cell; type: BlockType }[] = [];
+                    for (let x = -512; x <= 511; x++) {
+                      for (let y = -512; y <= 511; y++) {
+                        for (let z = -512; z <= 511; z++) {
+                          const c = { x, y, z };
+                          const t = world.get(c);
+                          if (t !== null) {
+                            allBlocks.push({ cell: c, type: t });
+                          }
+                        }
+                      }
+                    }
+                    blocksMesh.sync(allBlocks);
+                  }
+                } else if (hitTerrain && hitTerrainBlock) {
+                  // Build on terrain
+                  const point = {
+                    x: hitTerrainBlock.position.x,
+                    y: hitTerrainBlock.position.y,
+                    z: hitTerrainBlock.position.z,
+                  };
+                  const normal = {
+                    x: -hitTerrainBlock.position.x,
+                    y: -hitTerrainBlock.position.y,
+                    z: -hitTerrainBlock.position.z,
+                  };
+                  const targetCell = cellOnSurface(point, normal);
+                  const result = world.place(targetCell, currentType);
+                  if (result === 'placed') {
+                    undoHistory.push({
+                      playerChanges: [{ cell: targetCell, before: null, after: currentType }],
                       terrainCellIndex: null,
                       terrainWasHidden: false,
                     });
@@ -472,23 +619,56 @@ export function startPhotoWorld(
                     blocksMesh.sync(allBlocks);
                   }
                 }
-              } else if (hitTerrain && hitTerrainBlock) {
-                // Knock out terrain block
-                if (!terrainMesh.isHidden(hitTerrainCellIndex)) {
-                  terrainMesh.hide(hitTerrainCellIndex);
-                  unpickEffect.startBox(hitTerrainBlock.position, hitTerrainBlock.size, performance.now());
-                  if (firstKnockOut) {
-                    firstKnockOut = false;
-                    hooks.notice('You opened the Hollow.');
-                    setTimeout(() => hooks.notice(''), 2000);
+              } else {
+                // Unpick
+                if (hitPlayer && hitCell) {
+                  // Unpick player block
+                  const type = world.get(hitCell);
+                  if (type !== null) {
+                    const result = world.remove(hitCell);
+                    if (result === 'removed') {
+                      unpickEffect.start(hitCell, type, performance.now());
+                      undoHistory.push({
+                        playerChanges: [{ cell: hitCell, before: type, after: null }],
+                        terrainCellIndex: null,
+                        terrainWasHidden: false,
+                      });
+                      if (undoHistory.length > 500) {
+                        undoHistory.shift();
+                      }
+                      const allBlocks: { cell: Cell; type: BlockType }[] = [];
+                      for (let x = -512; x <= 511; x++) {
+                        for (let y = -512; y <= 511; y++) {
+                          for (let z = -512; z <= 511; z++) {
+                            const c = { x, y, z };
+                            const t = world.get(c);
+                            if (t !== null) {
+                              allBlocks.push({ cell: c, type: t });
+                            }
+                          }
+                        }
+                      }
+                      blocksMesh.sync(allBlocks);
+                    }
                   }
-                  undoHistory.push({
-                    playerChanges: null,
-                    terrainCellIndex: hitTerrainCellIndex,
-                    terrainWasHidden: false,
-                  });
-                  if (undoHistory.length > 500) {
-                    undoHistory.shift();
+                } else if (hitTerrain && hitTerrainBlock) {
+                  // Knock out terrain block
+                  if (!terrainMesh.isHidden(hitTerrainCellIndex)) {
+                    terrainMesh.hide(hitTerrainCellIndex);
+                    unpickEffect.startBox(hitTerrainBlock.position, hitTerrainBlock.size, performance.now());
+                    if (firstKnockOut) {
+                      firstKnockOut = false;
+                      hooks.notice('You opened the Hollow.');
+                      setTimeout(() => hooks.notice(''), 2000);
+                    }
+                    undoHistory.push({
+                      playerChanges: null,
+                      terrainCellIndex: hitTerrainCellIndex,
+                      terrainWasHidden: false,
+                    });
+                    if (undoHistory.length > 500) {
+                      undoHistory.shift();
+                    }
                   }
                 }
               }
@@ -650,6 +830,87 @@ export function startPhotoWorld(
 
         // Update unpick effect
         unpickEffect.update(time);
+
+        // Update ghosts
+        for (const ghost of ghosts) {
+          if (ghost.state.spinning) {
+            const spinElapsed = time - ghost.state.spinStartTime;
+            const spinDuration = 500;
+            if (spinElapsed < spinDuration) {
+              const progress = spinElapsed / spinDuration;
+              ghost.group.rotation.y = ghost.state.spinStartRotation + progress * Math.PI * 2;
+            } else {
+              ghost.state.spinning = false;
+              ghost.group.rotation.y = ghost.state.spinStartRotation;
+            }
+          } else {
+            const distToPlayer = Math.sqrt(
+              Math.pow(ghost.group.position.x - playerPos.x, 2) +
+              Math.pow(ghost.state.baseY - playerPos.y, 2) +
+              Math.pow(ghost.group.position.z - playerPos.z, 2)
+            );
+
+            if (distToPlayer < 1.2 && ghost.state.mode !== 'flee') {
+              ghost.state.mode = 'flee';
+              ghost.state.target = fleeDirection(
+                { x: ghost.group.position.x, y: ghost.state.baseY, z: ghost.group.position.z },
+                playerPos,
+                blocks.filter(b => !terrainMesh.isHidden(b.cellIndex)),
+                Math.random
+              );
+            } else if (distToPlayer > 2 && ghost.state.mode === 'flee') {
+              ghost.state.mode = 'wander';
+              ghost.state.target = null;
+            }
+
+            if (ghost.state.mode === 'wander') {
+              if (!ghost.state.target || (
+                Math.abs(ghost.group.position.x - ghost.state.target.x) < 0.1 &&
+                Math.abs(ghost.state.baseY - ghost.state.target.y) < 0.1 &&
+                Math.abs(ghost.group.position.z - ghost.state.target.z) < 0.1
+              )) {
+                ghost.state.target = chooseWanderTarget(
+                  { x: ghost.group.position.x, y: ghost.state.baseY, z: ghost.group.position.z },
+                  blocks.filter(b => !terrainMesh.isHidden(b.cellIndex)),
+                  Math.random
+                );
+              }
+            }
+
+            if (ghost.state.target) {
+              const speed = ghost.state.mode === 'flee' ? 1.5 : 0.8;
+              const dx = ghost.state.target.x - ghost.group.position.x;
+              const dy = ghost.state.target.y - ghost.state.baseY;
+              const dz = ghost.state.target.z - ghost.group.position.z;
+              const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+              if (dist > 0.001) {
+                const moveDistance = speed * deltaTime;
+                if (moveDistance < dist) {
+                  ghost.group.position.x += (dx / dist) * moveDistance;
+                  ghost.state.baseY += (dy / dist) * moveDistance;
+                  ghost.group.position.z += (dz / dist) * moveDistance;
+                } else {
+                  ghost.group.position.x = ghost.state.target.x;
+                  ghost.state.baseY = ghost.state.target.y;
+                  ghost.group.position.z = ghost.state.target.z;
+                }
+              }
+            }
+
+            const flame = ghost.group.children.find(c => c instanceof Sprite) as Sprite | undefined;
+            if (flame) {
+              flame.material.rotation += deltaTime * 2;
+            }
+          }
+
+          if (!prefersReducedMotion) {
+            const bobAmount = Math.sin(time * 0.002 + ghost.state.bobOffset) * 0.02;
+            ghost.group.position.y = ghost.state.baseY + bobAmount;
+          } else {
+            ghost.group.position.y = ghost.state.baseY;
+          }
+        }
 
         if (tiltEnabled) {
           const screenOrientation = (screen.orientation?.angle ?? 0) % 360;

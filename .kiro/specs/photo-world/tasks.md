@@ -36,7 +36,7 @@
   - Requirements: 10, 11, 12
   - Done when npm test, npm run typecheck and npm run build pass. Tapping a block or the terrain with Build places a player block. Tapping a player block with Unpick removes it with the thread animation. Tapping a terrain block with Unpick hides it with the thread animation and shows the Hollow through the hole; "You opened the Hollow." shows the first time. Undo restores the last player block change or the last knocked-out terrain block. Clear removes all player blocks. "Save picture" downloads hauntblock-world.png. The Thread Shelf and Build/Unpick toggle work. A short tap with a second finger while the joystick is held still builds or unpicks.
 
-- [ ] 7. Ghosts
+- [x] 7. Ghosts
   - Update: src/modes/photo-world.ts (create four candle ghosts: each a translucent lilac body, two amber eyes of different sizes, a wax candle on the head, and a flame sprite with SpriteMaterial colorSpace = SRGBColorSpace, blending: AdditiveBlending, depthWrite: false, spinning with plain rotation in the render loop; each has a state { mode: 'wander' | 'flee', target, bobOffset }; each frame, update ghost AI: call chooseWanderTarget or fleeDirection, move toward target, bob gently; check if the player is within 1.2 m and switch to flee mode; check if a ghost is tapped and spin it with simple rotation, show "Boo! (it is shy)"), src/world/ghost-ai.ts (chooseWanderTarget, fleeDirection, isInFreeSpace), tests/world/ghost-ai.test.ts
   - Properties: PW11, PW12
   - Requirements: 13
