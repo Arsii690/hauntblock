@@ -120,7 +120,7 @@
     - Run npm test, npm run typecheck, npm run build. All must pass.
     - Open the app, go to Live filter. The third slider (Stitches) appears. Move the slider and check that the stitches change brightness. Hold the phone at arm's length and confirm the corner stitches are visible. Check that the mist is visible up to about 45 percent of the screen. Check that the fireflies drift and twinkle (or stay still with reduced motion). Tap Capture and check that the flash and sweep animate (or appear and disappear at once with reduced motion), and the notice says "Saved. Find it in Photo world too."
 
-- [ ] 3. Capture feedback
+- [x] 3. Capture feedback
   - Files to modify:
     - src/modes/live-filter.ts
   - Implementation steps:

@@ -51,7 +51,7 @@ export class TerrainMesh {
       this.matrices.push(TEMP_MATRIX.clone());
 
       this.mesh.setMatrixAt(i, TEMP_MATRIX);
-      TEMP_COLOR.setRGB(block.color.r, block.color.g, block.color.b);
+      TEMP_COLOR.setRGB(block.color.r, block.color.g, block.color.b, SRGBColorSpace);
       this.mesh.setColorAt(i, TEMP_COLOR);
     }
 

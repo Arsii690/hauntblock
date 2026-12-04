@@ -730,10 +730,10 @@ export function startPhotoWorld(
                   g: block.color.g + (0.945 - block.color.g) * (1 - scale) * 0.5,
                   b: block.color.b + (0.757 - block.color.b) * (1 - scale) * 0.5,
                 };
-                tempColor.setRGB(flashColor.r, flashColor.g, flashColor.b);
+                tempColor.setRGB(flashColor.r, flashColor.g, flashColor.b, SRGBColorSpace);
                 terrainMesh.mesh.setColorAt(blockIdx, tempColor);
               } else {
-                tempColor.setRGB(block.color.r, block.color.g, block.color.b);
+                tempColor.setRGB(block.color.r, block.color.g, block.color.b, SRGBColorSpace);
                 terrainMesh.mesh.setColorAt(blockIdx, tempColor);
               }
             }
@@ -744,7 +744,7 @@ export function startPhotoWorld(
           }
         } else if (elapsed >= 3000 || prefersReducedMotion) {
           for (let i = 0; i < blocks.length; i++) {
-            tempColor.setRGB(blocks[i].color.r, blocks[i].color.g, blocks[i].color.b);
+            tempColor.setRGB(blocks[i].color.r, blocks[i].color.g, blocks[i].color.b, SRGBColorSpace);
             terrainMesh.mesh.setColorAt(i, tempColor);
           }
           if (terrainMesh.mesh.instanceColor) {
