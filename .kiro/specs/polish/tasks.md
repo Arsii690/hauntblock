@@ -129,7 +129,7 @@
     - Run npm test, npm run typecheck, npm run build. All must pass.
     - Open the app, go to Live filter, tap Capture. Check that a white-gold flash appears and fades over 250 ms, a thread sweep moves from top to bottom over 400 ms, and the notice says "Saved. Find it in Photo world too." With reduced motion, the flash and sweep appear and disappear without animating.
 
-- [ ] 4. index.html sharing tags and favicon
+- [x] 4. index.html sharing tags and favicon
   - Files to create:
     - public/favicon.svg
   - Files to modify:
