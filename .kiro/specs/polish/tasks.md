@@ -162,7 +162,7 @@
     - Run npm test, npm run typecheck, npm run build. All must pass.
     - Open the app in a browser. Check that the page title in the tab is "Hauntblock: your world, stitched into blocks", the favicon appears in the tab, and the theme-color applies on mobile browsers (the browser chrome color matches #1C1528). Share the URL on a social platform and check that the Open Graph title, description and image appear (the image will not load until public/og.png exists, but the tags should be present).
 
-- [ ] 5. Final check
+- [x] 5. Final check
   - Files to modify:
     None.
   - Implementation steps:
