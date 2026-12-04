@@ -247,10 +247,43 @@ html, body {
   background: rgba(14, 11, 22, 0.7);
 }
 
+.photo-input-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  padding: 40px;
+  width: 280px;
+  background: var(--rotten-wood-dark);
+  border: 3px solid var(--old-wood);
+  border-radius: 16px;
+}
+
+.photo-input-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--bone-white);
+  margin: 0;
+  text-align: center;
+}
+
+.photo-input-btn {
+  width: 100%;
+  height: 56px;
+  font-size: 16px;
+  padding: 16px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 56px;
+}
+
 .photo-close-btn {
   position: absolute;
-  top: 16px;
-  right: 16px;
+  top: 12px;
+  right: 12px;
   width: 32px;
   height: 32px;
   min-width: 32px;
@@ -260,25 +293,6 @@ html, body {
   align-items: center;
   justify-content: center;
   z-index: 10;
-}
-
-.photo-input-content {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 20px;
-  padding: 40px;
-  max-width: 320px;
-  background: var(--rotten-wood-dark);
-  border: 3px solid var(--old-wood);
-  border-radius: 16px;
-}
-
-.photo-input-content .btn {
-  width: 100%;
-  font-size: 16px;
-  padding: 16px 24px;
 }
 
 

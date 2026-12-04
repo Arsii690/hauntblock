@@ -9,15 +9,19 @@ export function buildSpatialHash(blocks: readonly TerrainBlock[]): SpatialHash {
   const cellSize = 1;
 
   for (const block of blocks) {
-    const halfX = block.size.x / 2;
-    const halfZ = block.size.z / 2;
-    const minX = Math.floor((block.position.x - halfX) / cellSize);
-    const maxX = Math.floor((block.position.x + halfX) / cellSize);
-    const minZ = Math.floor((block.position.z - halfZ) / cellSize);
-    const maxZ = Math.floor((block.position.z + halfZ) / cellSize);
+    // Compute axis-aligned bounding box from front and back faces
+    const minX = Math.min(block.frontFace.x, block.backFace.x) - block.size.x / 2;
+    const maxX = Math.max(block.frontFace.x, block.backFace.x) + block.size.x / 2;
+    const minZ = Math.min(block.frontFace.z, block.backFace.z) - block.size.x / 2;
+    const maxZ = Math.max(block.frontFace.z, block.backFace.z) + block.size.x / 2;
 
-    for (let cx = minX; cx <= maxX; cx++) {
-      for (let cz = minZ; cz <= maxZ; cz++) {
+    const minCX = Math.floor(minX / cellSize);
+    const maxCX = Math.floor(maxX / cellSize);
+    const minCZ = Math.floor(minZ / cellSize);
+    const maxCZ = Math.floor(maxZ / cellSize);
+
+    for (let cx = minCX; cx <= maxCX; cx++) {
+      for (let cz = minCZ; cz <= maxCZ; cz++) {
         const key = `${cx},${cz}`;
         if (!grid.has(key)) {
           grid.set(key, []);
@@ -57,13 +61,24 @@ export function distanceToBox(
   point: { x: number; y: number; z: number },
   block: TerrainBlock
 ): number {
-  const halfX = block.size.x / 2;
-  const halfY = block.size.y / 2;
-  const halfZ = block.size.z / 2;
+  // Compute axis-aligned bounding box from front and back faces
+  const minX = Math.min(block.frontFace.x, block.backFace.x) - block.size.x / 2;
+  const maxX = Math.max(block.frontFace.x, block.backFace.x) + block.size.x / 2;
+  const minY = Math.min(block.frontFace.y, block.backFace.y) - block.size.y / 2;
+  const maxY = Math.max(block.frontFace.y, block.backFace.y) + block.size.y / 2;
+  const minZ = Math.min(block.frontFace.z, block.backFace.z) - block.size.x / 2;
+  const maxZ = Math.max(block.frontFace.z, block.backFace.z) + block.size.x / 2;
 
-  const dx = Math.max(0, Math.abs(point.x - block.position.x) - halfX);
-  const dy = Math.max(0, Math.abs(point.y - block.position.y) - halfY);
-  const dz = Math.max(0, Math.abs(point.z - block.position.z) - halfZ);
+  const centerX = (minX + maxX) / 2;
+  const centerY = (minY + maxY) / 2;
+  const centerZ = (minZ + maxZ) / 2;
+  const halfX = (maxX - minX) / 2;
+  const halfY = (maxY - minY) / 2;
+  const halfZ = (maxZ - minZ) / 2;
+
+  const dx = Math.max(0, Math.abs(point.x - centerX) - halfX);
+  const dy = Math.max(0, Math.abs(point.y - centerY) - halfY);
+  const dz = Math.max(0, Math.abs(point.z - centerZ) - halfZ);
 
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }

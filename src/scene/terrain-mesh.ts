@@ -42,13 +42,29 @@ export class TerrainMesh {
     for (let i = 0; i < blocks.length; i++) {
       const block = blocks[i];
 
-      TEMP_POSITION.set(block.position.x, block.position.y, block.position.z);
+      // Compute ray direction
+      const dist = Math.sqrt(
+        block.frontFace.x * block.frontFace.x +
+        block.frontFace.y * block.frontFace.y +
+        block.frontFace.z * block.frontFace.z
+      );
+      const rx = block.frontFace.x / dist;
+      const ry = block.frontFace.y / dist;
+      const rz = block.frontFace.z / dist;
+
+      // Instance matrix columns
+      const xAxis = new Vector3(block.size.x, 0, 0);
+      const yAxis = new Vector3(0, block.size.y, 0);
+      const zAxis = new Vector3(rx * block.size.z, ry * block.size.z, rz * block.size.z);
+
+      TEMP_MATRIX.makeBasis(xAxis, yAxis, zAxis);
+      TEMP_MATRIX.setPosition(block.position.x, block.position.y, block.position.z);
+      
+      this.matrices.push(TEMP_MATRIX.clone());
+      
+      // Store identity quaternion for compatibility
       TEMP_QUATERNION.set(0, 0, 0, 1);
       this.quaternions.push(TEMP_QUATERNION.clone());
-
-      TEMP_SCALE.set(block.size.x, block.size.y, block.size.z);
-      TEMP_MATRIX.compose(TEMP_POSITION, TEMP_QUATERNION, TEMP_SCALE);
-      this.matrices.push(TEMP_MATRIX.clone());
 
       this.mesh.setMatrixAt(i, TEMP_MATRIX);
       TEMP_COLOR.setRGB(block.color.r, block.color.g, block.color.b, SRGBColorSpace);
@@ -68,9 +84,24 @@ export class TerrainMesh {
     if (i === -1) return;
 
     const block = this.blocks[i];
-    TEMP_POSITION.set(block.position.x, block.position.y, block.position.z);
-    TEMP_SCALE.set(0, 0, 0);
-    TEMP_MATRIX.compose(TEMP_POSITION, this.quaternions[i], TEMP_SCALE);
+    
+    // Compute sheared matrix with zero scale
+    const dist = Math.sqrt(
+      block.frontFace.x * block.frontFace.x +
+      block.frontFace.y * block.frontFace.y +
+      block.frontFace.z * block.frontFace.z
+    );
+    const rx = block.frontFace.x / dist;
+    const ry = block.frontFace.y / dist;
+    const rz = block.frontFace.z / dist;
+
+    const xAxis = new Vector3(0, 0, 0);
+    const yAxis = new Vector3(0, 0, 0);
+    const zAxis = new Vector3(0, 0, 0);
+
+    TEMP_MATRIX.makeBasis(xAxis, yAxis, zAxis);
+    TEMP_MATRIX.setPosition(block.position.x, block.position.y, block.position.z);
+    
     this.mesh.setMatrixAt(i, TEMP_MATRIX);
     this.mesh.instanceMatrix.needsUpdate = true;
   }
@@ -81,9 +112,24 @@ export class TerrainMesh {
     if (i === -1) return;
 
     const block = this.blocks[i];
-    TEMP_POSITION.set(block.position.x, block.position.y, block.position.z);
-    TEMP_SCALE.set(block.size.x, block.size.y, block.size.z);
-    TEMP_MATRIX.compose(TEMP_POSITION, this.quaternions[i], TEMP_SCALE);
+    
+    // Restore sheared matrix
+    const dist = Math.sqrt(
+      block.frontFace.x * block.frontFace.x +
+      block.frontFace.y * block.frontFace.y +
+      block.frontFace.z * block.frontFace.z
+    );
+    const rx = block.frontFace.x / dist;
+    const ry = block.frontFace.y / dist;
+    const rz = block.frontFace.z / dist;
+
+    const xAxis = new Vector3(block.size.x, 0, 0);
+    const yAxis = new Vector3(0, block.size.y, 0);
+    const zAxis = new Vector3(rx * block.size.z, ry * block.size.z, rz * block.size.z);
+
+    TEMP_MATRIX.makeBasis(xAxis, yAxis, zAxis);
+    TEMP_MATRIX.setPosition(block.position.x, block.position.y, block.position.z);
+    
     this.mesh.setMatrixAt(i, TEMP_MATRIX);
     this.mesh.instanceMatrix.needsUpdate = true;
   }

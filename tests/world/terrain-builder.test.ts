@@ -65,18 +65,24 @@ describe('revealOrder', () => {
         size: { x: 0.1, y: 0.1, z: 0.1 },
         color: { r: 0.5, g: 0.5, b: 0.5 },
         cellIndex: 0,
+        frontFace: { x: 1, y: 1, z: -1.05 },
+        backFace: { x: 1, y: 1, z: -0.95 },
       },
       {
         position: { x: 2, y: 2, z: -2 },
         size: { x: 0.1, y: 0.1, z: 0.1 },
         color: { r: 0.5, g: 0.5, b: 0.5 },
         cellIndex: 1,
+        frontFace: { x: 2, y: 2, z: -2.05 },
+        backFace: { x: 2, y: 2, z: -1.95 },
       },
       {
         position: { x: 0.5, y: 0.5, z: -0.5 },
         size: { x: 0.1, y: 0.1, z: 0.1 },
         color: { r: 0.5, g: 0.5, b: 0.5 },
         cellIndex: 2,
+        frontFace: { x: 0.5, y: 0.5, z: -0.55 },
+        backFace: { x: 0.5, y: 0.5, z: -0.45 },
       },
     ];
     const order = revealOrder(blocks);
@@ -129,22 +135,22 @@ describe('PW7: revealOrder is sorted by distance', () => {
       fc.property(
         fc.array(
           fc.record({
-            position: fc.record({
-              x: fc.float({ min: -10, max: 10, noNaN: true }),
-              y: fc.float({ min: -10, max: 10, noNaN: true }),
-              z: fc.float({ min: -10, max: 10, noNaN: true }),
-            }),
-            size: fc.record({
-              x: fc.constant(0.1),
-              y: fc.constant(0.1),
-              z: fc.constant(0.1),
-            }),
-            color: fc.record({ r: fc.constant(0.5), g: fc.constant(0.5), b: fc.constant(0.5) }),
+            x: fc.float({ min: -10, max: 10, noNaN: true }),
+            y: fc.float({ min: -10, max: 10, noNaN: true }),
+            z: fc.float({ min: -10, max: 10, noNaN: true }),
             cellIndex: fc.nat(),
           }),
           { minLength: 1, maxLength: 100 }
         ),
-        (blocks) => {
+        (positions) => {
+          const blocks: TerrainBlock[] = positions.map(p => ({
+            position: { x: p.x, y: p.y, z: p.z },
+            size: { x: 0.1, y: 0.1, z: 0.1 },
+            color: { r: 0.5, g: 0.5, b: 0.5 },
+            cellIndex: p.cellIndex,
+            frontFace: { x: p.x, y: p.y, z: p.z - 0.05 },
+            backFace: { x: p.x, y: p.y, z: p.z + 0.05 },
+          }));
           const order = revealOrder(blocks);
           for (let i = 0; i < order.length - 1; i++) {
             const a = blocks[order[i]].position;

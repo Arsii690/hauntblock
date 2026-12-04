@@ -237,11 +237,18 @@ export function startPhotoWorld(
         
         const bodyGeometry = new SphereGeometry(0.15, 16, 16);
         const bodyMaterial = new MeshStandardMaterial({
-          color: '#7A6E93',
+          color: '#A69FB8',
+          emissive: '#A69FB8',
+          emissiveIntensity: 0.35,
           transparent: true,
           opacity: 0.7,
         });
-        const body = new Points(bodyGeometry.toNonIndexed(), new PointsMaterial({ color: '#7A6E93', size: 0.003, transparent: true, opacity: 0.7 }));
+        const body = new Points(bodyGeometry.toNonIndexed(), new PointsMaterial({ 
+          color: '#A69FB8', 
+          size: 0.003, 
+          transparent: true, 
+          opacity: 0.7 
+        }));
         body.scale.set(1, 1.5, 1);
         group.add(body);
         
@@ -294,7 +301,43 @@ export function startPhotoWorld(
         return { group, state };
       };
 
-      const findValidGhostPosition = (): { x: number; y: number; z: number } => {
+      const findValidGhostPosition = (index: number): { x: number; y: number; z: number } => {
+        // Calculate median terrain distance
+        const distances = blocks.map(b => Math.abs(b.position.z));
+        distances.sort((a, b) => a - b);
+        const medianDist = distances[Math.floor(distances.length / 2)];
+        
+        // First two ghosts start in camera's view
+        if (index < 2) {
+          const maxDist = medianDist * 0.7;
+          const minDist = 1.2;
+          
+          for (let attempt = 0; attempt < 100; attempt++) {
+            // Random position within view cone
+            const angle = (Math.random() - 0.5) * (60 * Math.PI / 180);
+            const dist = minDist + Math.random() * (maxDist - minDist);
+            const x = Math.sin(angle) * dist * 0.5;
+            const z = -dist;
+            const y = (Math.random() - 0.5) * 0.8;
+            
+            // Check it's not too close to terrain
+            let valid = true;
+            for (const block of blocks) {
+              const dx = x - block.position.x;
+              const dy = y - block.position.y;
+              const dz = z - block.position.z;
+              const distToBlock = Math.sqrt(dx * dx + dy * dy + dz * dz);
+              if (distToBlock < 0.5) {
+                valid = false;
+                break;
+              }
+            }
+            
+            if (valid) return { x, y, z };
+          }
+        }
+        
+        // Other ghosts can be anywhere valid
         for (let attempt = 0; attempt < 100; attempt++) {
           const x = (Math.random() - 0.5) * 6;
           const y = Math.random() * 2 + 0.5;
@@ -303,15 +346,13 @@ export function startPhotoWorld(
           
           let valid = true;
           for (const block of blocks) {
-            if (!terrainMesh.isHidden(block.cellIndex)) {
-              const dx = x - block.position.x;
-              const dy = y - block.position.y;
-              const dz = z - block.position.z;
-              const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-              if (dist < 0.5) {
-                valid = false;
-                break;
-              }
+            const dx = x - block.position.x;
+            const dy = y - block.position.y;
+            const dz = z - block.position.z;
+            const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist < 0.5) {
+              valid = false;
+              break;
             }
           }
           
@@ -323,7 +364,7 @@ export function startPhotoWorld(
 
       const ghosts: { group: Group; state: GhostState }[] = [];
       for (let i = 0; i < 4; i++) {
-        const pos = findValidGhostPosition();
+        const pos = findValidGhostPosition(i);
         const ghost = createGhost(pos.x, pos.y, pos.z);
         ghosts.push(ghost);
         scene.add(ghost.group);
@@ -444,10 +485,10 @@ export function startPhotoWorld(
           const dy = e.clientY - lastY;
           lastX = e.clientX;
           lastY = e.clientY;
-          yaw -= dx * 0.003;
+          yaw -= dx * 0.0044;
           pitch = Math.max(
             (-80 * Math.PI) / 180,
-            Math.min((80 * Math.PI) / 180, pitch - dy * 0.003)
+            Math.min((80 * Math.PI) / 180, pitch - dy * 0.0044)
           );
         }
       };
@@ -568,19 +609,7 @@ export function startPhotoWorld(
                       undoHistory.shift();
                     }
                     // Update mesh
-                    const allBlocks: { cell: Cell; type: BlockType }[] = [];
-                    for (let x = -512; x <= 511; x++) {
-                      for (let y = -512; y <= 511; y++) {
-                        for (let z = -512; z <= 511; z++) {
-                          const c = { x, y, z };
-                          const t = world.get(c);
-                          if (t !== null) {
-                            allBlocks.push({ cell: c, type: t });
-                          }
-                        }
-                      }
-                    }
-                    blocksMesh.sync(allBlocks);
+                    blocksMesh.sync(world.blocks());
                   }
                 } else if (hitTerrain && hitTerrainBlock) {
                   // Build on terrain
@@ -605,19 +634,7 @@ export function startPhotoWorld(
                     if (undoHistory.length > 500) {
                       undoHistory.shift();
                     }
-                    const allBlocks: { cell: Cell; type: BlockType }[] = [];
-                    for (let x = -512; x <= 511; x++) {
-                      for (let y = -512; y <= 511; y++) {
-                        for (let z = -512; z <= 511; z++) {
-                          const c = { x, y, z };
-                          const t = world.get(c);
-                          if (t !== null) {
-                            allBlocks.push({ cell: c, type: t });
-                          }
-                        }
-                      }
-                    }
-                    blocksMesh.sync(allBlocks);
+                    blocksMesh.sync(world.blocks());
                   }
                 }
               } else {
@@ -637,19 +654,7 @@ export function startPhotoWorld(
                       if (undoHistory.length > 500) {
                         undoHistory.shift();
                       }
-                      const allBlocks: { cell: Cell; type: BlockType }[] = [];
-                      for (let x = -512; x <= 511; x++) {
-                        for (let y = -512; y <= 511; y++) {
-                          for (let z = -512; z <= 511; z++) {
-                            const c = { x, y, z };
-                            const t = world.get(c);
-                            if (t !== null) {
-                              allBlocks.push({ cell: c, type: t });
-                            }
-                          }
-                        }
-                      }
-                      blocksMesh.sync(allBlocks);
+                      blocksMesh.sync(world.blocks());
                     }
                   }
                 } else if (hitTerrain && hitTerrainBlock) {
@@ -979,19 +984,7 @@ export function startPhotoWorld(
             }
           }
           // Update mesh
-          const allBlocks: { cell: Cell; type: BlockType }[] = [];
-          for (let x = -512; x <= 511; x++) {
-            for (let y = -512; y <= 511; y++) {
-              for (let z = -512; z <= 511; z++) {
-                const c = { x, y, z };
-                const t = world.get(c);
-                if (t !== null) {
-                  allBlocks.push({ cell: c, type: t });
-                }
-              }
-            }
-          }
-          blocksMesh.sync(allBlocks);
+          blocksMesh.sync(world.blocks());
         }
         
         if (step.terrainCellIndex !== null) {
@@ -1003,17 +996,10 @@ export function startPhotoWorld(
       const handleClear = (): void => {
         // Record all current blocks for undo
         const changes: Change[] = [];
-        for (let x = -512; x <= 511; x++) {
-          for (let y = -512; y <= 511; y++) {
-            for (let z = -512; z <= 511; z++) {
-              const c = { x, y, z };
-              const t = world.get(c);
-              if (t !== null) {
-                changes.push({ cell: c, before: t, after: null });
-                world.remove(c);
-              }
-            }
-          }
+        const currentBlocks = world.blocks();
+        for (const { cell, type } of currentBlocks) {
+          changes.push({ cell, before: type, after: null });
+          world.remove(cell);
         }
         
         if (changes.length > 0) {

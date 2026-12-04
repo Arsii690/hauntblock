@@ -6,6 +6,8 @@ export interface TerrainBlock {
   readonly size: { x: number; y: number; z: number };
   readonly color: RGB;
   readonly cellIndex: number;
+  readonly frontFace: { x: number; y: number; z: number };
+  readonly backFace: { x: number; y: number; z: number };
 }
 
 export function buildTerrain(
@@ -59,16 +61,18 @@ export function buildTerrain(
       const d = depthCount > 0 ? depthSum / depthCount / 255 : 0;
 
       const dist = depthToDistance(d);
-      const position = unproject(col, row, dist, dims);
+      const frontFaceCenter = unproject(col, row, dist, dims);
       const { width, height } = cellFootprint(col, row, dist, dims);
       const color = gradeColor(r, g, b, 0.35);
       const cellIndex = col + row * dims.cols;
 
       blocks.push({
-        position,
+        position: frontFaceCenter,
         size: { x: width, y: height, z: width },
         color,
         cellIndex,
+        frontFace: frontFaceCenter,
+        backFace: frontFaceCenter,
       });
     }
   }
@@ -85,20 +89,39 @@ export function buildTerrain(
         const nRow = row + dy;
         if (nCol >= 0 && nCol < dims.cols && nRow >= 0 && nRow < dims.rows) {
           const nIdx = nCol + nRow * dims.cols;
-          const gap = Math.abs(blocks[nIdx].position.z - block.position.z);
+          const gap = Math.abs(blocks[nIdx].frontFace.z - block.frontFace.z);
           maxGap = Math.max(maxGap, gap);
         }
       }
     }
     const thickness = maxGap > 0 ? Math.max(block.size.x, maxGap) : block.size.x;
+    
+    // Compute ray direction: r = p / dist (so r.z = -1)
+    const dist = Math.sqrt(
+      block.frontFace.x * block.frontFace.x +
+      block.frontFace.y * block.frontFace.y +
+      block.frontFace.z * block.frontFace.z
+    );
+    const rx = block.frontFace.x / dist;
+    const ry = block.frontFace.y / dist;
+    const rz = block.frontFace.z / dist;
+    
+    // Back face center = front face + r * thickness
+    const backFaceX = block.frontFace.x + rx * thickness;
+    const backFaceY = block.frontFace.y + ry * thickness;
+    const backFaceZ = block.frontFace.z + rz * thickness;
+    
+    // Position (box center) = midpoint between front and back faces
+    const posX = (block.frontFace.x + backFaceX) / 2;
+    const posY = (block.frontFace.y + backFaceY) / 2;
+    const posZ = (block.frontFace.z + backFaceZ) / 2;
+    
     blocks[i] = {
       ...block,
-      position: {
-        x: block.position.x,
-        y: block.position.y,
-        z: block.position.z - thickness / 2,
-      },
+      position: { x: posX, y: posY, z: posZ },
       size: { x: block.size.x, y: block.size.y, z: thickness },
+      frontFace: block.frontFace,
+      backFace: { x: backFaceX, y: backFaceY, z: backFaceZ },
     };
   }
 

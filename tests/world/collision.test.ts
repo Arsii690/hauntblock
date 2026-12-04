@@ -11,12 +11,16 @@ describe('collision', () => {
         size: { x: 0.2, y: 0.2, z: 0.2 },
         color: { r: 0.5, g: 0.5, b: 0.5 },
         cellIndex: 0,
+        frontFace: { x: 0, y: 0, z: -0.1 },
+        backFace: { x: 0, y: 0, z: 0.1 },
       },
       {
         position: { x: 5, y: 0, z: 5 },
         size: { x: 0.2, y: 0.2, z: 0.2 },
         color: { r: 0.5, g: 0.5, b: 0.5 },
         cellIndex: 1,
+        frontFace: { x: 5, y: 0, z: 4.9 },
+        backFace: { x: 5, y: 0, z: 5.1 },
       },
     ];
     const hash = buildSpatialHash(blocks);
@@ -31,6 +35,8 @@ describe('collision', () => {
       size: { x: 1, y: 1, z: 1 },
       color: { r: 0.5, g: 0.5, b: 0.5 },
       cellIndex: 0,
+      frontFace: { x: 0, y: 0, z: -0.5 },
+      backFace: { x: 0, y: 0, z: 0.5 },
     };
     const point = { x: 0.2, y: 0.2, z: 0.2 };
     const dist = distanceToBox(point, block);
@@ -43,6 +49,8 @@ describe('collision', () => {
       size: { x: 1, y: 1, z: 1 },
       color: { r: 0.5, g: 0.5, b: 0.5 },
       cellIndex: 0,
+      frontFace: { x: 0, y: 0, z: -0.5 },
+      backFace: { x: 0, y: 0, z: 0.5 },
     };
     const point = { x: 2, y: 0, z: 0 };
     const dist = distanceToBox(point, block);
@@ -53,17 +61,27 @@ describe('collision', () => {
     fc.assert(
       fc.property(
         fc.record({
-          position: fc.record({ x: fc.double({ min: -10, max: 10, noNaN: true }), y: fc.double({ min: -10, max: 10, noNaN: true }), z: fc.double({ min: -10, max: 10, noNaN: true }) }),
-          size: fc.record({ x: fc.double({ min: 0.1, max: 2, noNaN: true }), y: fc.double({ min: 0.1, max: 2, noNaN: true }), z: fc.double({ min: 0.1, max: 2, noNaN: true }) }),
-          color: fc.record({ r: fc.double({ min: 0, max: 1, noNaN: true }), g: fc.double({ min: 0, max: 1, noNaN: true }), b: fc.double({ min: 0, max: 1, noNaN: true }) }),
-          cellIndex: fc.integer({ min: 0, max: 1000 }),
+          x: fc.double({ min: -10, max: 10, noNaN: true }),
+          y: fc.double({ min: -10, max: 10, noNaN: true }),
+          z: fc.double({ min: -10, max: 10, noNaN: true }),
+          sx: fc.double({ min: 0.1, max: 2, noNaN: true }),
+          sy: fc.double({ min: 0.1, max: 2, noNaN: true }),
+          sz: fc.double({ min: 0.1, max: 2, noNaN: true }),
         }),
         fc.record({ x: fc.double({ min: -1, max: 1, noNaN: true }), y: fc.double({ min: -1, max: 1, noNaN: true }), z: fc.double({ min: -1, max: 1, noNaN: true }) }),
-        (block, offset) => {
+        (params, offset) => {
+          const block: TerrainBlock = {
+            position: { x: params.x, y: params.y, z: params.z },
+            size: { x: params.sx, y: params.sy, z: params.sz },
+            color: { r: 0.5, g: 0.5, b: 0.5 },
+            cellIndex: 0,
+            frontFace: { x: params.x, y: params.y, z: params.z - params.sz / 2 },
+            backFace: { x: params.x, y: params.y, z: params.z + params.sz / 2 },
+          };
           const point = {
-            x: block.position.x + offset.x * block.size.x * 0.4,
-            y: block.position.y + offset.y * block.size.y * 0.4,
-            z: block.position.z + offset.z * block.size.z * 0.4,
+            x: params.x + offset.x * params.sx * 0.4,
+            y: params.y + offset.y * params.sy * 0.4,
+            z: params.z + offset.z * params.sz * 0.4,
           };
           const dist = distanceToBox(point, block);
           expect(dist).toBeLessThan(1e-10);
@@ -77,13 +95,23 @@ describe('collision', () => {
     fc.assert(
       fc.property(
         fc.record({
-          position: fc.record({ x: fc.double({ min: -10, max: 10, noNaN: true }), y: fc.double({ min: -10, max: 10, noNaN: true }), z: fc.double({ min: -10, max: 10, noNaN: true }) }),
-          size: fc.record({ x: fc.double({ min: 0.1, max: 2, noNaN: true }), y: fc.double({ min: 0.1, max: 2, noNaN: true }), z: fc.double({ min: 0.1, max: 2, noNaN: true }) }),
-          color: fc.record({ r: fc.double({ min: 0, max: 1, noNaN: true }), g: fc.double({ min: 0, max: 1, noNaN: true }), b: fc.double({ min: 0, max: 1, noNaN: true }) }),
-          cellIndex: fc.integer({ min: 0, max: 1000 }),
+          x: fc.double({ min: -10, max: 10, noNaN: true }),
+          y: fc.double({ min: -10, max: 10, noNaN: true }),
+          z: fc.double({ min: -10, max: 10, noNaN: true }),
+          sx: fc.double({ min: 0.1, max: 2, noNaN: true }),
+          sy: fc.double({ min: 0.1, max: 2, noNaN: true }),
+          sz: fc.double({ min: 0.1, max: 2, noNaN: true }),
         }),
         fc.record({ x: fc.double({ min: -20, max: 20, noNaN: true }), y: fc.double({ min: -20, max: 20, noNaN: true }), z: fc.double({ min: -20, max: 20, noNaN: true }) }),
-        (block, point) => {
+        (params, point) => {
+          const block: TerrainBlock = {
+            position: { x: params.x, y: params.y, z: params.z },
+            size: { x: params.sx, y: params.sy, z: params.sz },
+            color: { r: 0.5, g: 0.5, b: 0.5 },
+            cellIndex: 0,
+            frontFace: { x: params.x, y: params.y, z: params.z - params.sz / 2 },
+            backFace: { x: params.x, y: params.y, z: params.z + params.sz / 2 },
+          };
           const dist = distanceToBox(point, block);
           expect(dist).toBeGreaterThanOrEqual(0);
         }

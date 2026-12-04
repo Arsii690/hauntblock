@@ -302,7 +302,7 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
     footer.className = 'home-footer';
 
     const kiroLink = document.createElement('a');
-    kiroLink.href = 'https://kiro.ai/';
+    kiroLink.href = 'https://kiro.dev/';
     kiroLink.target = '_blank';
     kiroLink.rel = 'noopener';
     kiroLink.textContent = 'Made with Kiro';
@@ -552,7 +552,70 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
     panel.className = 'panel photo-input-panel';
     panel.style.display = 'none';
 
-    // Close button in top right
+    const content = document.createElement('div');
+    content.className = 'photo-input-content';
+
+    // Title
+    const title = document.createElement('h2');
+    title.className = 'photo-input-title';
+    title.textContent = 'Make a world from a photo';
+    content.appendChild(title);
+
+    // Take a photo button
+    const takeLabel = document.createElement('label');
+    takeLabel.className = 'btn home-btn photo-input-btn';
+    takeLabel.textContent = 'Take a photo';
+    
+    const takeInput = document.createElement('input');
+    takeInput.type = 'file';
+    takeInput.accept = 'image/*';
+    takeInput.setAttribute('capture', 'environment');
+    takeInput.style.position = 'absolute';
+    takeInput.style.width = '1px';
+    takeInput.style.height = '1px';
+    takeInput.style.opacity = '0';
+    takeInput.style.pointerEvents = 'none';
+    takeInput.addEventListener('change', () => {
+      if (takeInput.files && takeInput.files.length > 0) {
+        handlers.onPhotoChosen(takeInput.files[0]);
+        takeInput.value = '';
+      }
+    });
+    
+    takeLabel.appendChild(takeInput);
+    content.appendChild(takeLabel);
+
+    // Choose a photo button
+    const chooseLabel = document.createElement('label');
+    chooseLabel.className = 'btn home-btn photo-input-btn';
+    chooseLabel.textContent = 'Choose a photo';
+    
+    const chooseInput = document.createElement('input');
+    chooseInput.type = 'file';
+    chooseInput.accept = 'image/*';
+    chooseInput.style.position = 'absolute';
+    chooseInput.style.width = '1px';
+    chooseInput.style.height = '1px';
+    chooseInput.style.opacity = '0';
+    chooseInput.style.pointerEvents = 'none';
+    chooseInput.addEventListener('change', () => {
+      if (chooseInput.files && chooseInput.files.length > 0) {
+        handlers.onPhotoChosen(chooseInput.files[0]);
+        chooseInput.value = '';
+      }
+    });
+    
+    chooseLabel.appendChild(chooseInput);
+    content.appendChild(chooseLabel);
+
+    // Use last capture button (initially disabled)
+    const useLastBtn = document.createElement('button');
+    useLastBtn.className = 'btn home-btn photo-input-btn use-last-btn';
+    useLastBtn.textContent = 'Use last capture';
+    useLastBtn.addEventListener('click', () => handlers.onUseLastCapture());
+    content.appendChild(useLastBtn);
+
+    // Close button in top right corner of panel
     const closeBtn = document.createElement('button');
     closeBtn.className = 'btn photo-close-btn';
     closeBtn.setAttribute('aria-label', 'Close');
@@ -582,64 +645,7 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
     closeSvg.appendChild(line2);
     closeBtn.appendChild(closeSvg);
     closeBtn.addEventListener('click', () => handlers.onPhotoWorldCancel());
-    panel.appendChild(closeBtn);
-
-    const content = document.createElement('div');
-    content.className = 'photo-input-content';
-
-    // Take a photo button
-    const takeLabel = document.createElement('label');
-    takeLabel.className = 'btn home-btn';
-    takeLabel.textContent = 'Take a photo';
-    
-    const takeInput = document.createElement('input');
-    takeInput.type = 'file';
-    takeInput.accept = 'image/*';
-    takeInput.capture = 'environment';
-    takeInput.style.position = 'absolute';
-    takeInput.style.width = '1px';
-    takeInput.style.height = '1px';
-    takeInput.style.opacity = '0';
-    takeInput.style.pointerEvents = 'none';
-    takeInput.addEventListener('change', () => {
-      if (takeInput.files && takeInput.files.length > 0) {
-        handlers.onPhotoChosen(takeInput.files[0]);
-        takeInput.value = '';
-      }
-    });
-    
-    takeLabel.appendChild(takeInput);
-    content.appendChild(takeLabel);
-
-    // Choose a photo button
-    const chooseLabel = document.createElement('label');
-    chooseLabel.className = 'btn home-btn';
-    chooseLabel.textContent = 'Choose a photo';
-    
-    const chooseInput = document.createElement('input');
-    chooseInput.type = 'file';
-    chooseInput.accept = 'image/*';
-    chooseInput.style.position = 'absolute';
-    chooseInput.style.width = '1px';
-    chooseInput.style.height = '1px';
-    chooseInput.style.opacity = '0';
-    chooseInput.style.pointerEvents = 'none';
-    chooseInput.addEventListener('change', () => {
-      if (chooseInput.files && chooseInput.files.length > 0) {
-        handlers.onPhotoChosen(chooseInput.files[0]);
-        chooseInput.value = '';
-      }
-    });
-    
-    chooseLabel.appendChild(chooseInput);
-    content.appendChild(chooseLabel);
-
-    // Use last capture button (initially disabled)
-    const useLastBtn = document.createElement('button');
-    useLastBtn.className = 'btn home-btn use-last-btn';
-    useLastBtn.textContent = 'Use last capture';
-    useLastBtn.addEventListener('click', () => handlers.onUseLastCapture());
-    content.appendChild(useLastBtn);
+    content.appendChild(closeBtn);
 
     panel.appendChild(content);
     return panel;

@@ -12,9 +12,12 @@ import {
   AdditiveBlending,
   WebGLRenderer,
   Color,
+  Vector3,
+  Box3,
+  HemisphereLight,
+  DirectionalLight,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { addLights } from './lights';
 import { createBlockMaterials } from './block-textures';
 import { BlocksMesh } from './blocks-mesh';
 import { sampleBuild } from '../core/sample';
@@ -32,16 +35,50 @@ export function createAttractScene(renderer: WebGLRenderer): AttractScene {
   // Create scene with background and fog
   const scene = new Scene();
   scene.background = new Color('#1C1528');
-  scene.fog = new Fog('#2B2140', 2, 6);
-
-  // Add lights
-  addLights(scene);
 
   // Create the sample build
   const materials = createBlockMaterials(Math.random);
   const blocks = new BlocksMesh(materials);
   blocks.sync(sampleBuild());
   scene.add(blocks.group);
+
+  // Compute bounding box of the build
+  const box = new Box3();
+  blocks.group.traverse((obj) => {
+    if (obj instanceof Mesh) {
+      box.expandByObject(obj);
+    }
+  });
+
+  // Compute center and radius
+  const center = new Vector3();
+  box.getCenter(center);
+  const size = new Vector3();
+  box.getSize(size);
+  const radius = Math.max(size.length() / 2, 0.3);
+
+  // Create camera
+  const camera = new PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.01, 100);
+
+  // Frame the build
+  const halfFovVertical = (camera.fov / 2) * (Math.PI / 180);
+  const halfFovHorizontal = Math.atan(Math.tan(halfFovVertical) * camera.aspect);
+  const halfFov = Math.min(halfFovVertical, halfFovHorizontal);
+  const distance = (1.6 * radius) / Math.sin(halfFov);
+
+  const direction = new Vector3(0.8, 0.7, 1.0).normalize();
+  camera.position.copy(center).add(direction.multiplyScalar(distance));
+
+  // Set fog to light after camera distance
+  scene.fog = new Fog('#2B2140', distance + 0.5, distance + 3);
+
+  // Add lights with raised intensities
+  const hemisphere = new HemisphereLight('#FFF1C1', '#2B2140', 1.4);
+  scene.add(hemisphere);
+
+  const directional = new DirectionalLight('#FFB547', 1.8);
+  directional.position.set(1, 2, 1);
+  scene.add(directional);
 
   // Create floor disc
   const floorGeometry = new CircleGeometry(1.5, 64);
@@ -89,13 +126,9 @@ export function createAttractScene(renderer: WebGLRenderer): AttractScene {
   const fireflies = new Points(geometry, material);
   scene.add(fireflies);
 
-  // Create camera
-  const camera = new PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.01, 100);
-  camera.position.set(0.8, 0.7, 1.0);
-
   // Create controls
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0, 0.3, 0);
+  controls.target.copy(center);
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   controls.autoRotate = !reducedMotion;
   controls.autoRotateSpeed = 9;

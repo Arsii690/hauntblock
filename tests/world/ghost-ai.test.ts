@@ -3,6 +3,35 @@ import * as fc from 'fast-check';
 import { chooseWanderTarget, fleeDirection, isInFreeSpace } from '../../src/world/ghost-ai';
 import type { TerrainBlock } from '../../src/world/terrain-builder';
 
+const terrainBlockArb = fc.record({
+  position: fc.record({
+    x: fc.float({ min: -5, max: 5, noNaN: true }),
+    y: fc.float({ min: -1, max: 4, noNaN: true }),
+    z: fc.float({ min: -5, max: 3, noNaN: true }),
+  }),
+  size: fc.record({
+    x: fc.float({ min: Math.fround(0.01), max: Math.fround(0.5), noNaN: true }),
+    y: fc.float({ min: Math.fround(0.01), max: Math.fround(0.5), noNaN: true }),
+    z: fc.float({ min: Math.fround(0.01), max: Math.fround(0.5), noNaN: true }),
+  }),
+  color: fc.record({
+    r: fc.float({ min: 0, max: 1, noNaN: true }),
+    g: fc.float({ min: 0, max: 1, noNaN: true }),
+    b: fc.float({ min: 0, max: 1, noNaN: true }),
+  }),
+  cellIndex: fc.nat(),
+  frontFace: fc.record({
+    x: fc.float({ min: -5, max: 5, noNaN: true }),
+    y: fc.float({ min: -1, max: 4, noNaN: true }),
+    z: fc.float({ min: -5, max: 3, noNaN: true }),
+  }),
+  backFace: fc.record({
+    x: fc.float({ min: -5, max: 5, noNaN: true }),
+    y: fc.float({ min: -1, max: 4, noNaN: true }),
+    z: fc.float({ min: -5, max: 3, noNaN: true }),
+  }),
+});
+
 describe('ghost-ai', () => {
   describe('isInFreeSpace', () => {
     it('returns true for a point inside bounds and far from blocks', () => {
@@ -37,6 +66,8 @@ describe('ghost-ai', () => {
           size: { x: 0.1, y: 0.1, z: 0.1 },
           color: { r: 0.5, g: 0.5, b: 0.5 },
           cellIndex: 0,
+          frontFace: { x: 0, y: 1.5, z: -1.35 },
+          backFace: { x: 0, y: 1.5, z: -1.25 },
         },
       ];
       expect(isInFreeSpace(point, blocks)).toBe(false);
@@ -50,6 +81,8 @@ describe('ghost-ai', () => {
           size: { x: 0.1, y: 0.1, z: 0.1 },
           color: { r: 0.5, g: 0.5, b: 0.5 },
           cellIndex: 0,
+          frontFace: { x: 0, y: 1.5, z: -1.55 },
+          backFace: { x: 0, y: 1.5, z: -1.45 },
         },
       ];
       expect(isInFreeSpace(point, blocks)).toBe(true);
@@ -133,27 +166,7 @@ describe('ghost-ai', () => {
             y: fc.float({ min: Math.fround(0.5), max: Math.fround(2.5), noNaN: true }),
             z: fc.float({ min: -3, max: 1, noNaN: true }),
           }),
-          fc.array(
-            fc.record({
-              position: fc.record({
-                x: fc.float({ min: -5, max: 5, noNaN: true }),
-                y: fc.float({ min: -1, max: 4, noNaN: true }),
-                z: fc.float({ min: -5, max: 3, noNaN: true }),
-              }),
-              size: fc.record({
-                x: fc.float({ min: Math.fround(0.01), max: Math.fround(0.5), noNaN: true }),
-                y: fc.float({ min: Math.fround(0.01), max: Math.fround(0.5), noNaN: true }),
-                z: fc.float({ min: Math.fround(0.01), max: Math.fround(0.5), noNaN: true }),
-              }),
-              color: fc.record({
-                r: fc.float({ min: 0, max: 1, noNaN: true }),
-                g: fc.float({ min: 0, max: 1, noNaN: true }),
-                b: fc.float({ min: 0, max: 1, noNaN: true }),
-              }),
-              cellIndex: fc.nat(),
-            }),
-            { maxLength: 20 }
-          ),
+          fc.array(terrainBlockArb, { maxLength: 20 }),
           fc.nat(),
           (position, blocks, seed) => {
             let state = seed;
@@ -190,27 +203,7 @@ describe('ghost-ai', () => {
             y: fc.float({ min: 0, max: 3, noNaN: true }),
             z: fc.float({ min: -4, max: 2, noNaN: true }),
           }),
-          fc.array(
-            fc.record({
-              position: fc.record({
-                x: fc.float({ min: -5, max: 5, noNaN: true }),
-                y: fc.float({ min: -1, max: 4, noNaN: true }),
-                z: fc.float({ min: -5, max: 3, noNaN: true }),
-              }),
-              size: fc.record({
-                x: fc.float({ min: Math.fround(0.01), max: Math.fround(0.5), noNaN: true }),
-                y: fc.float({ min: Math.fround(0.01), max: Math.fround(0.5), noNaN: true }),
-                z: fc.float({ min: Math.fround(0.01), max: Math.fround(0.5), noNaN: true }),
-              }),
-              color: fc.record({
-                r: fc.float({ min: 0, max: 1, noNaN: true }),
-                g: fc.float({ min: 0, max: 1, noNaN: true }),
-                b: fc.float({ min: 0, max: 1, noNaN: true }),
-              }),
-              cellIndex: fc.nat(),
-            }),
-            { maxLength: 20 }
-          ),
+          fc.array(terrainBlockArb, { maxLength: 20 }),
           fc.nat(),
           (position, player, blocks, seed) => {
             let state = seed;
