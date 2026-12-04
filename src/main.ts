@@ -10,6 +10,7 @@ import { UnpickEffect } from './scene/unpick-effect';
 import { createHud, Hud, HudHandlers } from './ui/hud';
 import { startViewer, ModeHooks } from './modes/viewer';
 import { startFilter, FilterHooks, setBlockSize, setSpook, captureImage, flipCamera, getLastCapture } from './modes/live-filter';
+import { startPhotoWorld, PhotoWorldHooks } from './modes/photo-world';
 
 // DOM elements
 const app = document.getElementById('app')!;
@@ -113,6 +114,11 @@ const hud = createHud(overlay, hudHandlers = {
     });
   },
   onHome: () => {
+    // Stop photo world if running
+    if (stopPhotoWorld) {
+      stopPhotoWorld();
+      stopPhotoWorld = null;
+    }
     // Stop the filter if it's running
     if (stopFilter) {
       stopFilter();
@@ -246,16 +252,21 @@ const hud = createHud(overlay, hudHandlers = {
       bitmap.close();
       
       // Hide the panel
-      hud.setMode('home');
+      hud.setMode('photoWorld');
       
-      // Call startPhotoWorld (this will error for now since it doesn't exist)
-      // startPhotoWorld(renderer, overlay, finalBitmap, imageData, { notice: hud.notice, onHome: handlers.onHome });
+      // Start photo world
+      const photoWorldHooks: PhotoWorldHooks = {
+        notice: (text: string) => hud.notice(text),
+        onHome: () => {
+          if (stopPhotoWorld) {
+            stopPhotoWorld();
+            stopPhotoWorld = null;
+          }
+          hud.setMode('home');
+        },
+      };
       
-      // For now, just show a notice that it would start
-      hud.notice('Photo world would start here (not implemented yet).');
-      
-      // Clean up
-      finalBitmap.close();
+      stopPhotoWorld = startPhotoWorld(renderer, overlay, finalBitmap, imageData, photoWorldHooks, hud);
     } catch (err) {
       console.error('Photo decode error:', err);
       hud.notice('Could not open that photo.');
@@ -269,6 +280,24 @@ const hud = createHud(overlay, hudHandlers = {
     // Call onPhotoChosen with the capture blob
     hudHandlers.onPhotoChosen(capture);
   },
+  onTiltToggle: (enabled: boolean) => {
+    // This is called by the HUD; the actual logic is in photo-world.ts
+    const handler = (window as unknown as { _photoWorldOnTiltToggle?: (enabled: boolean) => void })._photoWorldOnTiltToggle;
+    if (handler) {
+      handler(enabled);
+    }
+  },
+  onSavePicture: () => {
+    renderer.domElement.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.download = 'hauntblock-world.png';
+      a.href = url;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  },
 });
 
 // State
@@ -276,6 +305,7 @@ let selectedType: BlockType = 0;
 let selectedTool: Tool = 'build';
 let stopViewer: () => void = () => {};
 let stopFilter: (() => void) | null = null;
+let stopPhotoWorld: (() => void) | null = null;
 
 // Auto-save function
 function autoSave(): void {

@@ -20,16 +20,20 @@ export interface HudHandlers {
   onPhotoWorldCancel(): void;
   onPhotoChosen(source: Blob | File): void;
   onUseLastCapture(): void;
+  onTiltToggle(enabled: boolean): void;
+  onSavePicture(): void;
 }
 
 export interface Hud {
   setType(t: BlockType): void;
   setTool(tool: Tool): void;
-  setMode(mode: 'home' | 'viewer' | 'filter'): void;
+  setMode(mode: 'home' | 'viewer' | 'filter' | 'photoWorld'): void;
   notice(text: string): void;
   setStartViewerCallback(callback: () => void): void;
   showPhotoInputPanel(): void;
   updateUseLastCaptureButton(hasCapture: boolean): void;
+  getJoystickOutput(): { x: number; y: number };
+  isRunPressed(): boolean;
 }
 
 interface BlockInfo {
@@ -47,7 +51,7 @@ const BLOCKS: BlockInfo[] = [
 
 let currentType: BlockType = 0;
 let currentTool: Tool = 'build';
-let currentMode: 'home' | 'viewer' | 'filter' = 'home';
+let currentMode: 'home' | 'viewer' | 'filter' | 'photoWorld' = 'home';
 let clearConfirmTimeout: number | null = null;
 let fileInput: HTMLInputElement | null = null;
 let photoInputPanel: HTMLElement | null = null;
@@ -55,6 +59,12 @@ let photoInputPanel: HTMLElement | null = null;
 // Filter state
 let blockSize = 24;
 let spook = 0.5;
+
+// Joystick and movement state
+let joyX = 0;
+let joyY = 0;
+let joyId: number | null = null;
+let runPressed = false;
 
 export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
   // Clear any existing content
@@ -89,6 +99,10 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
   photoInputPanel = createPhotoInputPanel(handlers);
   overlay.appendChild(photoInputPanel);
 
+  // Create Photo world panel
+  const photoWorldPanel = createPhotoWorldPanel(handlers);
+  overlay.appendChild(photoWorldPanel);
+
   // Set up keyboard shortcuts (only outside filter mode)
   setupKeyboardShortcuts(handlers);
 
@@ -114,7 +128,7 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
         }
       }
     },
-    setMode(mode: 'home' | 'viewer' | 'filter'): void {
+    setMode(mode: 'home' | 'viewer' | 'filter' | 'photoWorld'): void {
       setModeInternal(mode);
     },
     notice(text: string): void {
@@ -149,18 +163,26 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
         }
       }
     },
+    getJoystickOutput(): { x: number; y: number } {
+      return { x: joyX, y: joyY };
+    },
+    isRunPressed(): boolean {
+      return runPressed;
+    },
   };
 
-  function setModeInternal(mode: 'home' | 'viewer' | 'filter'): void {
+  function setModeInternal(mode: 'home' | 'viewer' | 'filter' | 'photoWorld'): void {
     currentMode = mode;
     // Hide all panels first
     const homePanelEl = overlay.querySelector('.home-panel') as HTMLElement;
     const viewerPanelEl = overlay.querySelector('.viewer-panel') as HTMLElement;
     const filterPanelEl = overlay.querySelector('.filter-panel') as HTMLElement;
+    const photoWorldPanelEl = overlay.querySelector('.photo-world-panel') as HTMLElement;
 
     if (homePanelEl) homePanelEl.style.display = 'none';
     if (viewerPanelEl) viewerPanelEl.style.display = 'none';
     if (filterPanelEl) filterPanelEl.style.display = 'none';
+    if (photoWorldPanelEl) photoWorldPanelEl.style.display = 'none';
     if (photoInputPanel) photoInputPanel.style.display = 'none';
 
     aim.style.display = 'none';
@@ -176,6 +198,9 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
         break;
       case 'filter':
         if (filterPanelEl) filterPanelEl.style.display = 'flex';
+        break;
+      case 'photoWorld':
+        if (photoWorldPanelEl) photoWorldPanelEl.style.display = 'flex';
         break;
     }
   }
@@ -561,5 +586,194 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
         handlers.onType(typeIndex as BlockType);
       }
     });
+  }
+
+  function createPhotoWorldPanel(handlers: HudHandlers): HTMLElement {
+    const panel = document.createElement('div');
+    panel.className = 'panel photo-world-panel';
+    panel.style.display = 'none';
+
+    // Joystick in bottom left
+    const joystick = document.createElement('div');
+    joystick.className = 'joystick-container';
+
+    const ring = document.createElement('div');
+    ring.className = 'joystick-ring';
+
+    const stick = document.createElement('div');
+    stick.className = 'joystick-stick';
+
+    ring.appendChild(stick);
+    joystick.appendChild(ring);
+
+    const deadZone = 0.15;
+    const ringRadius = 60;
+
+    ring.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      if (joyId !== null) return;
+      joyId = e.pointerId;
+      ring.setPointerCapture(e.pointerId);
+      stick.style.transition = 'none';
+      updateStick(e.clientX, e.clientY);
+    });
+
+    ring.addEventListener('pointermove', (e: PointerEvent) => {
+      if (e.pointerId !== joyId) return;
+      updateStick(e.clientX, e.clientY);
+    });
+
+    const endJoy = (e: PointerEvent): void => {
+      if (e.pointerId !== joyId) return;
+      joyId = null;
+      joyX = 0;
+      joyY = 0;
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      stick.style.transition = reducedMotion ? 'none' : 'transform 0.2s ease-out';
+      stick.style.transform = 'translate(0, 0)';
+    };
+
+    ring.addEventListener('pointerup', endJoy);
+    ring.addEventListener('pointercancel', endJoy);
+    ring.addEventListener('lostpointercapture', endJoy);
+
+    function updateStick(clientX: number, clientY: number): void {
+      const rect = ring.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      let offsetX = clientX - centerX;
+      let offsetY = clientY - centerY;
+      const dist = Math.sqrt(offsetX * offsetX + offsetY * offsetY);
+      if (dist > ringRadius) {
+        offsetX = (offsetX / dist) * ringRadius;
+        offsetY = (offsetY / dist) * ringRadius;
+      }
+      stick.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+      const normDist = dist / ringRadius;
+      if (normDist < deadZone) {
+        joyX = 0;
+        joyY = 0;
+      } else {
+        joyX = offsetX / ringRadius;
+        joyY = offsetY / ringRadius;
+      }
+    }
+
+    panel.appendChild(joystick);
+
+    // Run button bottom left, to the right of joystick
+    const runBtn = document.createElement('button');
+    runBtn.className = 'btn run-btn';
+    runBtn.textContent = 'Run';
+    runBtn.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      runPressed = true;
+      runBtn.setPointerCapture(e.pointerId);
+    });
+    const endRun = (): void => {
+      runPressed = false;
+    };
+    runBtn.addEventListener('pointerup', endRun);
+    runBtn.addEventListener('pointercancel', endRun);
+    runBtn.addEventListener('lostpointercapture', endRun);
+    panel.appendChild(runBtn);
+
+    // Tilt to look toggle top right
+    const tiltBtn = document.createElement('button');
+    tiltBtn.className = 'btn tilt-btn';
+    tiltBtn.textContent = 'Tilt to look';
+    tiltBtn.setAttribute('aria-pressed', 'false');
+    tiltBtn.addEventListener('click', () => {
+      const pressed = tiltBtn.getAttribute('aria-pressed') === 'true';
+      tiltBtn.setAttribute('aria-pressed', pressed ? 'false' : 'true');
+      handlers.onTiltToggle(!pressed);
+    });
+    panel.appendChild(tiltBtn);
+
+    // Thread Shelf at bottom
+    const shelf = document.createElement('div');
+    shelf.className = 'thread-shelf';
+    BLOCKS.forEach((block, index) => {
+      const btn = document.createElement('button');
+      btn.className = 'btn type-btn';
+      btn.setAttribute('aria-label', block.name);
+      btn.setAttribute('aria-pressed', index === 0 ? 'true' : 'false');
+
+      const swatch = document.createElement('div');
+      swatch.className = 'type-swatch';
+      swatch.style.backgroundColor = block.color;
+
+      const label = document.createElement('span');
+      label.className = 'type-label';
+      label.textContent = block.name;
+
+      btn.appendChild(swatch);
+      btn.appendChild(label);
+
+      btn.addEventListener('click', () => {
+        handlers.onType(index as BlockType);
+      });
+
+      shelf.appendChild(btn);
+    });
+    panel.appendChild(shelf);
+
+    // Control buttons
+    const controls = document.createElement('div');
+    controls.className = 'controls-row';
+
+    const toolBtn = document.createElement('button');
+    toolBtn.className = 'btn tool-btn';
+    toolBtn.textContent = 'Build';
+    toolBtn.addEventListener('click', () => {
+      handlers.onTool(currentTool === 'build' ? 'unpick' : 'build');
+    });
+    controls.appendChild(toolBtn);
+
+    const undoBtn = document.createElement('button');
+    undoBtn.className = 'btn';
+    undoBtn.textContent = 'Undo';
+    undoBtn.addEventListener('click', () => handlers.onUndo());
+    controls.appendChild(undoBtn);
+
+    const clearBtn = document.createElement('button');
+    clearBtn.className = 'btn clear-btn';
+    clearBtn.textContent = 'Clear';
+    let clearTaps = 0;
+    clearBtn.addEventListener('click', () => {
+      clearTaps++;
+      if (clearTaps === 1) {
+        clearBtn.textContent = 'Tap again to clear';
+        clearConfirmTimeout = window.setTimeout(() => {
+          clearTaps = 0;
+          clearBtn.textContent = 'Clear';
+        }, 3000);
+      } else if (clearTaps === 2) {
+        clearTaps = 0;
+        if (clearConfirmTimeout !== null) {
+          clearTimeout(clearConfirmTimeout);
+          clearConfirmTimeout = null;
+        }
+        handlers.onClear();
+        clearBtn.textContent = 'Clear';
+      }
+    });
+    controls.appendChild(clearBtn);
+
+    const savePictureBtn = document.createElement('button');
+    savePictureBtn.className = 'btn';
+    savePictureBtn.textContent = 'Save picture';
+    savePictureBtn.addEventListener('click', () => handlers.onSavePicture());
+    controls.appendChild(savePictureBtn);
+
+    const homeBtn = document.createElement('button');
+    homeBtn.className = 'btn';
+    homeBtn.textContent = 'Home';
+    homeBtn.addEventListener('click', () => handlers.onHome());
+    controls.appendChild(homeBtn);
+
+    panel.appendChild(controls);
+
+    return panel;
   }
 }

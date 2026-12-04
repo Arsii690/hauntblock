@@ -15,11 +15,14 @@ import {
   Color,
 } from 'three';
 import { gridDims, cameraFovDeg } from '../world/grid-math';
-import { buildTerrain, revealOrder } from '../world/terrain-builder';
+import { buildTerrain, revealOrder, TerrainBlock } from '../world/terrain-builder';
 import { TerrainMesh } from '../scene/terrain-mesh';
 import { createNeutralTexture } from '../scene/neutral-texture';
 import { createHollow } from '../scene/hollow';
 import { addAtmosphere } from '../scene/atmosphere';
+import { buildSpatialHash, distanceToBox } from '../world/collision';
+import { deviceOrientationToQuaternion } from '../world/device-orientation';
+import type { Hud } from '../ui/hud';
 
 export interface PhotoWorldHooks {
   notice(text: string): void;
@@ -31,7 +34,8 @@ export function startPhotoWorld(
   overlay: HTMLElement,
   imageBitmap: ImageBitmap,
   imageData: ImageData,
-  hooks: PhotoWorldHooks
+  hooks: PhotoWorldHooks,
+  hud: Hud
 ): () => void {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -188,7 +192,68 @@ export function startPhotoWorld(
       let lastX = 0;
       let lastY = 0;
 
+      const playerPos = new Vector3(0, 0, 0);
+      const spatialHash = buildSpatialHash(blocks);
+
+      let keyW = false;
+      let keyA = false;
+      let keyS = false;
+      let keyD = false;
+      let keyShift = false;
+
+      let tiltEnabled = false;
+      let deviceAlpha: number | null = null;
+      let deviceBeta: number | null = null;
+      let deviceGamma: number | null = null;
+      let headingOffset = 0;
+      let lastTime = performance.now();
+
+      const handleKeyDown = (e: KeyboardEvent): void => {
+        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+        if (e.code === 'KeyW') keyW = true;
+        if (e.code === 'KeyA') keyA = true;
+        if (e.code === 'KeyS') keyS = true;
+        if (e.code === 'KeyD') keyD = true;
+        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keyShift = true;
+      };
+
+      const handleKeyUp = (e: KeyboardEvent): void => {
+        if (e.code === 'KeyW') keyW = false;
+        if (e.code === 'KeyA') keyA = false;
+        if (e.code === 'KeyS') keyS = false;
+        if (e.code === 'KeyD') keyD = false;
+        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keyShift = false;
+      };
+
+      const clearInput = (): void => {
+        keyW = false;
+        keyA = false;
+        keyS = false;
+        keyD = false;
+        keyShift = false;
+      };
+
+      const handleBlur = (): void => {
+        clearInput();
+      };
+
+      const handleVisibilityChange = (): void => {
+        if (document.visibilityState === 'hidden') {
+          clearInput();
+        }
+      };
+
+      const handleDeviceOrientation = (e: DeviceOrientationEvent): void => {
+        deviceAlpha = e.alpha;
+        deviceBeta = e.beta;
+        deviceGamma = e.gamma;
+      };
+
       const euler = new Euler();
+      const tempQuat = new Quaternion();
+      const tempQuat2 = new Quaternion();
+      const tempVec = new Vector3();
+      const tempMatrix = new Matrix4();
 
       handlePointerDown = (e: PointerEvent): void => {
         if (e.button !== 0) return;
@@ -230,20 +295,24 @@ export function startPhotoWorld(
       window.addEventListener('pointermove', handlePointerMove);
       window.addEventListener('pointerup', handlePointerUp);
       window.addEventListener('pointercancel', handlePointerCancel);
+      window.addEventListener('keydown', handleKeyDown);
+      window.addEventListener('keyup', handleKeyUp);
+      window.addEventListener('blur', handleBlur);
+      document.addEventListener('visibilitychange', handleVisibilityChange);
 
       savedTouchAction = renderer.domElement.style.touchAction;
       renderer.domElement.style.touchAction = 'none';
 
       const tempPos = new Vector3();
-      const tempQuat = new Quaternion();
       const tempScale = new Vector3();
-      const tempMatrix = new Matrix4();
       const tempColor = new Color();
 
       renderer.setAnimationLoop((time: number): void => {
         if (!scene || !camera) return;
 
         const elapsed = time - startTime;
+        const deltaTime = (time - lastTime) / 1000;
+        lastTime = time;
 
         if (!prefersReducedMotion && elapsed < 3000) {
           for (let i = 0; i < order.length; i++) {
@@ -299,13 +368,123 @@ export function startPhotoWorld(
           dustPos.needsUpdate = true;
         }
 
+        const joy = hud.getJoystickOutput();
+        const run = hud.isRunPressed() || keyShift;
+
+        let keyX = 0;
+        let keyY = 0;
+        if (keyW) keyY = -1;
+        if (keyS) keyY = 1;
+        if (keyA) keyX = -1;
+        if (keyD) keyX = 1;
+
+        const moveX = keyX || joy.x;
+        const moveY = keyY || joy.y;
+
+        if (moveX !== 0 || moveY !== 0) {
+          camera.updateMatrixWorld();
+          const forward = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+          forward.y = 0;
+          forward.normalize();
+          const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+          right.y = 0;
+          right.normalize();
+
+          const moveDir = new Vector3();
+          moveDir.addScaledVector(right, moveX);
+          moveDir.addScaledVector(forward, -moveY);
+          if (moveDir.lengthSq() > 0) {
+            moveDir.normalize();
+          }
+
+          const speed = run ? 3.2 : 1.4;
+          const velocity = moveDir.multiplyScalar(speed * deltaTime);
+
+          const newPos = playerPos.clone().add(velocity);
+
+          const nearby = spatialHash.query(newPos.x, newPos.z);
+          let blocked = false;
+          let minDist = Infinity;
+          for (const block of nearby) {
+            const dist = distanceToBox(newPos, block);
+            minDist = Math.min(minDist, dist);
+            if (dist < 0.3) {
+              blocked = true;
+              break;
+            }
+          }
+
+          if (blocked) {
+            let currentMinDist = Infinity;
+            for (const block of nearby) {
+              const dist = distanceToBox(playerPos, block);
+              currentMinDist = Math.min(currentMinDist, dist);
+            }
+            if (minDist >= currentMinDist) {
+              playerPos.copy(newPos);
+            }
+          } else {
+            playerPos.copy(newPos);
+          }
+
+          playerPos.x = Math.max(-4, Math.min(4, playerPos.x));
+          playerPos.z = Math.max(-4, Math.min(4, playerPos.z));
+        }
+
+        camera.position.copy(playerPos);
         lantern.position.copy(camera.position);
 
-        euler.set(pitch, yaw, 0, 'YXZ');
-        camera.quaternion.setFromEuler(euler);
+        if (tiltEnabled) {
+          const screenOrientation = (screen.orientation?.angle ?? 0) % 360;
+          const baseQuat = deviceOrientationToQuaternion(deviceAlpha, deviceBeta, deviceGamma, screenOrientation);
+          tempQuat.set(baseQuat.x, baseQuat.y, baseQuat.z, baseQuat.w);
+          tempQuat2.setFromAxisAngle(new Vector3(0, 1, 0), headingOffset + yaw);
+          camera.quaternion.multiplyQuaternions(tempQuat2, tempQuat);
+        } else {
+          euler.set(pitch, yaw, 0, 'YXZ');
+          camera.quaternion.setFromEuler(euler);
+        }
 
         renderer.render(scene, camera);
       });
+
+      const originalOnTiltToggle = (enabled: boolean): void => {
+        if (enabled) {
+          if ('DeviceOrientationEvent' in window) {
+            const req = (DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<'granted' | 'denied'> }).requestPermission;
+            if (req) {
+              req().then((result) => {
+                if (result === 'granted') {
+                  tiltEnabled = true;
+                  headingOffset = yaw;
+                  window.addEventListener('deviceorientation', handleDeviceOrientation);
+                } else {
+                  hooks.notice('Tilt needs motion access');
+                  const tiltBtn = overlay.querySelector('.tilt-btn') as HTMLButtonElement;
+                  if (tiltBtn) {
+                    tiltBtn.setAttribute('aria-pressed', 'false');
+                  }
+                }
+              }).catch(() => {
+                hooks.notice('Tilt needs motion access');
+                const tiltBtn = overlay.querySelector('.tilt-btn') as HTMLButtonElement;
+                if (tiltBtn) {
+                  tiltBtn.setAttribute('aria-pressed', 'false');
+                }
+              });
+            } else {
+              tiltEnabled = true;
+              headingOffset = yaw;
+              window.addEventListener('deviceorientation', handleDeviceOrientation);
+            }
+          }
+        } else {
+          tiltEnabled = false;
+          window.removeEventListener('deviceorientation', handleDeviceOrientation);
+        }
+      };
+
+      (window as unknown as { _photoWorldOnTiltToggle?: (enabled: boolean) => void })._photoWorldOnTiltToggle = originalOnTiltToggle;
     } else if (msg.kind === 'error') {
       if (worker) {
         worker.terminate();
