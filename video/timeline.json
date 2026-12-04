@@ -1,0 +1,93 @@
+[
+  {
+    "scene": "phone-01-transform",
+    "source": "video/out/phone-01.mp4",
+    "start": 0.0,
+    "narration": null,
+    "description": "Real hand and desk becoming stitched blocks through Live filter"
+  },
+  {
+    "scene": "phone-02-home",
+    "source": "video/out/phone-02.mp4",
+    "start": 10.0,
+    "narration": "video/raw/voice/01-narrator-this-is-hauntblock.mp3",
+    "description": "Home screen with three buttons visible"
+  },
+  {
+    "scene": "phone-03-filter",
+    "source": "video/out/phone-03.mp4",
+    "start": 15.0,
+    "narration": "video/raw/voice/02-ghost-your-room-becomes.mp3",
+    "description": "Live filter in action: room, then face, adjusting spook slider"
+  },
+  {
+    "scene": "phone-04-capture",
+    "source": "video/out/phone-04.mp4",
+    "start": 35.0,
+    "narration": "video/raw/voice/04-narrator-capture-freezes-it.mp3",
+    "description": "Tap Capture, then Photo world opens with the reveal wave"
+  },
+  {
+    "scene": "phone-05-walking",
+    "source": "video/out/phone-05.mp4",
+    "start": 50.0,
+    "narration": "video/raw/voice/05-ghost-you-can-walk.mp3",
+    "description": "Walking with joystick, tilting to look around, terrain blocks visible"
+  },
+  {
+    "scene": "phone-06-building",
+    "source": "video/out/phone-06.mp4",
+    "start": 70.0,
+    "narration": "video/raw/voice/06-narrator-build-on-it.mp3",
+    "description": "Building a block, unpicking it, knocking out a terrain block to reveal the Hollow"
+  },
+  {
+    "scene": "phone-07-ghost",
+    "source": "video/out/phone-07.mp4",
+    "start": 85.0,
+    "narration": "video/raw/voice/07-ghost-boo.mp3",
+    "description": "A shy ghost fleeing as the player approaches"
+  },
+  {
+    "scene": "kiro-depth",
+    "source": "video/out/kiro-depth.mp4",
+    "start": 90.0,
+    "narration": "video/raw/voice/08-narrator-one-photo.mp3",
+    "description": "Split screen: photo on left, depth map in middle, perspective blocks on right, then camera moving in Photo world showing depth"
+  },
+  {
+    "scene": "kiro-specs",
+    "source": "video/out/kiro-specs.mp4",
+    "start": 115.0,
+    "narration": "video/raw/voice/09-narrator-every-line-was-written.mp3",
+    "description": "Screen captures of the repo: specs, steering files, agents, property test counterexample"
+  },
+  {
+    "scene": "property-test",
+    "source": "video/out/property-test.mp4",
+    "start": 133.0,
+    "narration": null,
+    "description": "Property test counterexample card"
+  },
+  {
+    "scene": "kiro-commits",
+    "source": "video/out/kiro-commits.mp4",
+    "start": 138.0,
+    "narration": "video/raw/voice/10-narrator-kiros-publisher-agent.mp3",
+    "description": "GitHub commits list scrolling"
+  },
+  {
+    "scene": "phone-11-end",
+    "source": "video/out/phone-11.mp4",
+    "start": 158.0,
+    "narration": "video/raw/voice/11-ghost-try-it.mp3",
+    "description": "Live site with shy ghost peeking"
+  },
+  {
+    "scene": "end",
+    "source": "video/out/end.mp4",
+    "start": 168.0,
+    "narration": null,
+    "description": "End card with links and credits"
+  }
+]

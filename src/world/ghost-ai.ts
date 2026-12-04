@@ -14,11 +14,11 @@ export function ghostRegion(blocks: readonly TerrainBlock[]): GhostRegion {
   distances.sort((a, b) => a - b);
   const medianDepth = distances[Math.floor(distances.length / 2)] || 1.0;
   
-  const minZ = -0.7 * medianDepth;
-  const maxZ = -1.0;
+  const maxZ = -1.8;
+  const minZ = Math.max(-4.0, Math.min(-2.4, -0.85 * medianDepth));
   
-  const minY = -0.6;
-  const maxY = 0.6;
+  const minY = -0.5;
+  const maxY = 0.4;
   
   const halfAngle = 30 * Math.PI / 180;
   const horizontalExtent = Math.tan(halfAngle) * 0.8 * Math.abs(minZ);

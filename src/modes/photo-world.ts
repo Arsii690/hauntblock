@@ -26,6 +26,7 @@ import {
   AdditiveBlending,
   CanvasTexture,
 } from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { gridDims, cameraFovDeg } from '../world/grid-math';
 import { buildTerrain, revealOrder, TerrainBlock } from '../world/terrain-builder';
 import { TerrainMesh } from '../scene/terrain-mesh';
@@ -242,41 +243,45 @@ export function startPhotoWorld(
       const createGhost = (startX: number, startY: number, startZ: number): { group: Group; state: GhostState } => {
         const group = new Group();
         
-        const bodyGeometry = new SphereGeometry(0.22, 16, 16);
+        // Wide, slightly uneven body made with RoundedBoxGeometry
+        const bodyGeometry = new RoundedBoxGeometry(0.30, 0.24, 0.20, 8, 0.05);
         const bodyMaterial = new MeshStandardMaterial({
           color: '#A69FB8',
           emissive: '#A69FB8',
           emissiveIntensity: 0.35,
           transparent: true,
-          opacity: 0.75,
+          opacity: 0.82,
+          roughness: 0.6,
           depthWrite: false,
         });
         const body = new Mesh(bodyGeometry, bodyMaterial);
-        body.scale.set(1, 1.3, 1);
         group.add(body);
         
-        const leftEyeGeometry = new BoxGeometry(0.06, 0.08, 0.045);
+        // Two amber window eyes of different sizes
+        const leftEyeGeometry = new BoxGeometry(0.055, 0.07, 0.01);
         const eyeMaterial = new MeshStandardMaterial({
           color: '#FFB547',
           emissive: '#FFB547',
-          emissiveIntensity: 1,
+          emissiveIntensity: 1.2,
         });
         const leftEye = new Mesh(leftEyeGeometry, eyeMaterial);
-        leftEye.position.set(-0.06, 0.1, 0.14);
+        leftEye.position.set(-0.06, 0.02, 0.105);
         group.add(leftEye);
         
-        const rightEyeGeometry = new BoxGeometry(0.06, 0.08, 0.045);
-        const rightEye = new Mesh(rightEyeGeometry, eyeMaterial);
-        rightEye.position.set(0.05, 0.08, 0.14);
+        const rightEyeGeometry = new BoxGeometry(0.04, 0.055, 0.01);
+        const rightEye = new Mesh(rightEyeGeometry, eyeMaterial.clone());
+        rightEye.position.set(0.05, 0, 0.105);
         group.add(rightEye);
         
-        const candleGeometry = new CylinderGeometry(0.03, 0.03, 0.16, 8);
+        // Crooked wax candle on top
+        const candleGeometry = new CylinderGeometry(0.018, 0.018, 0.10, 8);
         const candleMaterial = new MeshStandardMaterial({ color: '#EBD3A8' });
         const candle = new Mesh(candleGeometry, candleMaterial);
-        candle.position.set(0.02, 0.25, 0);
-        candle.rotation.z = 0.1;
+        candle.position.set(0, 0.17, 0);
+        candle.rotation.z = 0.25;
         group.add(candle);
         
+        // Additive flame sprite
         const flameTexture = createGhostFlameTexture();
         const flameMaterial = new SpriteMaterial({
           map: flameTexture,
@@ -285,9 +290,37 @@ export function startPhotoWorld(
           depthWrite: false,
         });
         const flame = new Sprite(flameMaterial);
-        flame.position.set(0.02, 0.32, 0);
-        flame.scale.set(0.12, 0.12, 1);
+        flame.position.set(0, 0.22, 0);
+        flame.scale.set(0.07, 0.07, 1);
         group.add(flame);
+        
+        // Three small loose lilac cubes floating around the base
+        const cubeGeometry = new BoxGeometry(0.035, 0.035, 0.035);
+        const cubeMaterial = new MeshStandardMaterial({
+          color: '#A69FB8',
+          emissive: '#A69FB8',
+          emissiveIntensity: 0.2,
+          transparent: true,
+          opacity: 0.7,
+        });
+        
+        const cube1 = new Mesh(cubeGeometry, cubeMaterial);
+        cube1.position.set(0.15, -0.10, 0);
+        cube1.userData.orbitOffset = 0;
+        cube1.userData.orbitRadius = 0.15;
+        group.add(cube1);
+        
+        const cube2 = new Mesh(cubeGeometry, cubeMaterial.clone());
+        cube2.position.set(-0.12, -0.08, 0.1);
+        cube2.userData.orbitOffset = Math.PI * 2 / 3;
+        cube2.userData.orbitRadius = 0.12;
+        group.add(cube2);
+        
+        const cube3 = new Mesh(cubeGeometry, cubeMaterial.clone());
+        cube3.position.set(0.08, -0.12, -0.1);
+        cube3.userData.orbitOffset = Math.PI * 4 / 3;
+        cube3.userData.orbitRadius = 0.13;
+        group.add(cube3);
         
         group.position.set(startX, startY, startZ);
         
@@ -890,7 +923,7 @@ export function startPhotoWorld(
             }
 
             if (ghost.state.target) {
-              const speed = ghost.state.mode === 'flee' ? 1.5 : 0.8;
+              const speed = ghost.state.mode === 'flee' ? 1.4 : 0.6;
               const dx = ghost.state.target.x - ghost.group.position.x;
               const dy = ghost.state.target.y - ghost.state.baseY;
               const dz = ghost.state.target.z - ghost.group.position.z;
@@ -914,11 +947,25 @@ export function startPhotoWorld(
             if (flame) {
               flame.material.rotation += deltaTime * 2;
             }
+            
+            // Orbit the floating cubes
+            const cubes = ghost.group.children.filter(c => c instanceof Mesh && c.userData.orbitOffset !== undefined) as Mesh[];
+            for (const cube of cubes) {
+              const angle = time * 0.0008 + cube.userData.orbitOffset;
+              const radius = cube.userData.orbitRadius;
+              cube.position.x = Math.cos(angle) * radius;
+              cube.position.z = Math.sin(angle) * radius;
+              cube.position.y = -0.10 + Math.sin(time * 0.001 + cube.userData.orbitOffset) * 0.02;
+            }
           }
 
           if (!prefersReducedMotion) {
             const bobAmount = Math.sin(time * 0.002 + ghost.state.bobOffset) * 0.02;
             ghost.group.position.y = ghost.state.baseY + bobAmount;
+            
+            // Add slow sway
+            const swayAmount = Math.sin(time * 0.0012 + ghost.state.bobOffset) * 0.3;
+            ghost.group.rotation.y = swayAmount;
           } else {
             ghost.group.position.y = ghost.state.baseY;
           }

@@ -41,8 +41,8 @@ describe('ghost-ai', () => {
       maxX: fc.double({ min: 0.5, max: 5, noNaN: true }),
       minY: fc.double({ min: -2, max: -0.1, noNaN: true }),
       maxY: fc.double({ min: 0.1, max: 2, noNaN: true }),
-      minZ: fc.double({ min: -5, max: -1.5, noNaN: true }),
-      maxZ: fc.double({ min: -1.4, max: -0.5, noNaN: true }),
+      minZ: fc.double({ min: -5, max: -2.0, noNaN: true }),
+      maxZ: fc.double({ min: -1.9, max: -0.5, noNaN: true }),
     })
     .filter((r) => r.minX < r.maxX && r.minY < r.maxY && r.minZ < r.maxZ);
 
@@ -77,13 +77,14 @@ describe('ghost-ai', () => {
 
       const region = ghostRegion(blocks);
 
-      expect(region.minZ).toBe(-0.7 * 3);
-      expect(region.maxZ).toBe(-1.0);
-      expect(region.minY).toBe(-0.6);
-      expect(region.maxY).toBe(0.6);
+      // Median depth is 3, so minZ = max(-4.0, min(-2.4, -0.85 * 3)) = max(-4.0, -2.55) = -2.55
+      expect(region.minZ).toBe(Math.max(-4.0, Math.min(-2.4, -0.85 * 3)));
+      expect(region.maxZ).toBe(-1.8);
+      expect(region.minY).toBe(-0.5);
+      expect(region.maxY).toBe(0.4);
 
       const halfAngle = (30 * Math.PI) / 180;
-      const expectedExtent = Math.tan(halfAngle) * 0.8 * 0.7 * 3;
+      const expectedExtent = Math.tan(halfAngle) * 0.8 * Math.abs(region.minZ);
       expect(region.minX).toBeCloseTo(-expectedExtent, 5);
       expect(region.maxX).toBeCloseTo(expectedExtent, 5);
     });
@@ -94,28 +95,28 @@ describe('ghost-ai', () => {
       const region: GhostRegion = {
         minX: -2,
         maxX: 2,
-        minY: -0.6,
-        maxY: 0.6,
+        minY: -0.5,
+        maxY: 0.4,
         minZ: -3,
-        maxZ: -1,
+        maxZ: -1.8,
       };
 
       expect(isInFreeSpace({ x: -2.1, y: 0, z: -2 }, [], region)).toBe(false);
       expect(isInFreeSpace({ x: 2.1, y: 0, z: -2 }, [], region)).toBe(false);
-      expect(isInFreeSpace({ x: 0, y: -0.7, z: -2 }, [], region)).toBe(false);
-      expect(isInFreeSpace({ x: 0, y: 0.7, z: -2 }, [], region)).toBe(false);
+      expect(isInFreeSpace({ x: 0, y: -0.6, z: -2 }, [], region)).toBe(false);
+      expect(isInFreeSpace({ x: 0, y: 0.5, z: -2 }, [], region)).toBe(false);
       expect(isInFreeSpace({ x: 0, y: 0, z: -3.1 }, [], region)).toBe(false);
-      expect(isInFreeSpace({ x: 0, y: 0, z: -0.9 }, [], region)).toBe(false);
+      expect(isInFreeSpace({ x: 0, y: 0, z: -1.7 }, [], region)).toBe(false);
     });
 
     it('accepts points inside region away from terrain', () => {
       const region: GhostRegion = {
         minX: -2,
         maxX: 2,
-        minY: -0.6,
-        maxY: 0.6,
+        minY: -0.5,
+        maxY: 0.4,
         minZ: -3,
-        maxZ: -1,
+        maxZ: -1.8,
       };
 
       const blocks: TerrainBlock[] = [
