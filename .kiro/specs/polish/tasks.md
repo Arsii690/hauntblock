@@ -65,7 +65,7 @@
     - Run npm test, npm run typecheck, npm run build. All must pass.
     - Open the app in a browser. The home screen shows the attract scene behind the panel, the camera orbits (or stays still with reduced motion), the fireflies drift (or stay still with reduced motion), the title underline stitches in (or appears at once with reduced motion), the subtitle and button subtitles are visible, the cards glow on hover, and the footer links work.
 
-- [ ] 2. Filter stitches, third slider, mist and fireflies
+- [x] 2. Filter stitches, third slider, mist and fireflies
   - Files to modify:
     - src/filter/filter-shader.ts
     - src/modes/live-filter.ts

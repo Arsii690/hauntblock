@@ -53,6 +53,7 @@ uniform float uHasDepth;
 uniform vec3 uPalette[6];
 uniform float uReducedMotion;
 uniform float uIntro;
+uniform float uStitchStrength;
 
 // Deep violet for shadows and fog
 const vec3 deepViolet = vec3(0.168, 0.129, 0.251);
@@ -179,6 +180,24 @@ void main() {
     color = mix(color, stitchColor * breathe, glowFalloff * 0.8);
   }
   
+  // Corner cross stitches
+  bool isCorner = (local.x < 0.05 || local.x > 0.95) && (local.y < 0.05 || local.y > 0.95);
+  if (isCorner) {
+    // Distance to the two lines of the X (line 1: y = x, line 2: y = 1 - x)
+    float d1 = abs(local.x - local.y) / sqrt(2.0);
+    float d2 = abs(local.x - (1.0 - local.y)) / sqrt(2.0);
+    float minDist = min(d1, d2) * uCell;
+    
+    if (minDist < 3.0) {
+      float stitchBreathe = 1.0;
+      if (uReducedMotion < 0.5) {
+        stitchBreathe = sin(uTime * 2.0) * 0.2 + 0.8;
+      }
+      float stitchAlpha = smoothstep(3.0, 0.75, minDist) * uStitchStrength * stitchBreathe;
+      color = mix(color, stitchColor, stitchAlpha);
+    }
+  }
+  
   // 7. Depth
   if (uHasDepth > 0.5) {
     vec2 cellCenterUv = (cell + 0.5) * uCell / uResolution;
@@ -213,13 +232,13 @@ void main() {
     }
   }
   
-  // 8. Atmosphere: violet mist in bottom third
+  // 8. Atmosphere: violet mist in bottom 45%
   float screenY = p.y / uResolution.y;
-  if (screenY < 0.33 && uReducedMotion < 0.5) {
+  if (screenY < 0.45 && uReducedMotion < 0.5) {
     vec2 mistCoord = p * 0.003 + vec2(uTime * 0.02, uTime * 0.01);
     float mist1 = noise(mistCoord);
     float mist2 = noise(mistCoord * 1.7 + vec2(0.5, 0.3));
-    float mistAmount = (mist1 * 0.5 + mist2 * 0.5) * (1.0 - screenY * 3.0) * 0.35;
+    float mistAmount = (mist1 * 0.5 + mist2 * 0.5) * (1.0 - screenY / 0.45) * 0.4;
     color = mix(color, deepViolet, mistAmount);
   }
   
@@ -230,19 +249,18 @@ void main() {
   
   // Fireflies (about 40 per screen)
   if (uReducedMotion < 0.5) {
-    vec2 tile = floor(p / 64.0);
-    float fireflyHash = hash(tile + vec2(53.3, 17.9));
-    if (fireflyHash > 0.95) {
-      float fireflyX = hash(tile + vec2(1.1, 2.2)) * 64.0;
-      float fireflyY = hash(tile + vec2(3.3, 4.4)) * 64.0;
-      float fireflyRise = mod(uTime * 20.0 + hash(tile + vec2(5.5, 6.6)) * 100.0, 64.0);
-      vec2 fireflyPos = tile * 64.0 + vec2(fireflyX, fireflyY + fireflyRise);
-      float fireflyDist = length(p - fireflyPos);
-      if (fireflyDist < 3.0) {
-        float fireflyTwinkle = 0.5 + 0.5 * sin(uTime * 3.0 + hash(tile) * 6.28);
-        vec3 fireflyColor = mix(vec3(1.0, 0.710, 0.278), ectoplasm, hash(tile + vec2(7.7, 8.8)));
-        float fireflyBrightness = (1.0 - fireflyDist / 3.0) * fireflyTwinkle;
-        color += fireflyColor * fireflyBrightness * 0.4;
+    float cellHash = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+    if (cellHash > 0.99) {
+      float fireflyHash = fract(sin(dot(cell, vec2(78.233, 12.9898))) * 43758.5453);
+      float fireflySize = 3.0 + 2.0 * fireflyHash;
+      float offsetY = sin(uTime * 0.8 + cellHash * 100.0) * 8.0;
+      vec2 fireflyPos = (cell + vec2(0.5, 0.5)) * uCell + vec2(0.0, offsetY);
+      float distToFirefly = length(p - fireflyPos);
+      if (distToFirefly < fireflySize + 2.0) {
+        float brightness = sin(uTime * 2.0 + cellHash * 100.0) * 0.3 + 0.7;
+        vec3 fireflyColor = step(0.5, fract(cellHash * 0.5)) > 0.5 ? vec3(1.0, 0.710, 0.278) : ectoplasm;
+        float fireflyAlpha = smoothstep(fireflySize + 2.0, fireflySize, distToFirefly) * brightness;
+        color = mix(color, fireflyColor, fireflyAlpha);
       }
     }
   }

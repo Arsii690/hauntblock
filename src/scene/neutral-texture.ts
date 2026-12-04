@@ -17,32 +17,33 @@ export function createNeutralTexture(random: () => number): CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Could not get canvas context');
 
-  const base = '#A69FB8';
+  const baseValue = 0.95;
+  const baseHex = `#${Math.floor(baseValue * 255).toString(16).padStart(2, '0')}${Math.floor(baseValue * 255).toString(16).padStart(2, '0')}${Math.floor(baseValue * 255).toString(16).padStart(2, '0')}`;
   const thread = '#4DFFC3';
 
-  ctx.fillStyle = base;
+  ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, 256, 256);
 
-  const baseRgb = hexToRgb(base);
   for (let i = 0; i < 400; i++) {
     const x = Math.floor(random() * 256);
     const y = Math.floor(random() * 256);
     const variation = (random() - 0.5) * 0.1;
-    const r = Math.min(1, Math.max(0, baseRgb.r + variation));
-    const g = Math.min(1, Math.max(0, baseRgb.g + variation));
-    const b = Math.min(1, Math.max(0, baseRgb.b + variation));
-    ctx.fillStyle = `rgb(${Math.floor(r * 255)}, ${Math.floor(g * 255)}, ${Math.floor(b * 255)})`;
+    const v = Math.min(1, Math.max(0.93, baseValue + variation));
+    const vHex = Math.floor(v * 255);
+    ctx.fillStyle = `rgb(${vHex}, ${vHex}, ${vHex})`;
     ctx.fillRect(x, y, 2, 2);
   }
 
   const gradient = ctx.createRadialGradient(128, 128, 80, 128, 128, 144);
   gradient.addColorStop(0, 'rgba(0,0,0,0)');
-  gradient.addColorStop(1, 'rgba(0,0,0,0.3)');
+  gradient.addColorStop(1, 'rgba(0,0,0,0.25)');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 256, 256);
 
   const threadRgb = hexToRgb(thread);
-  ctx.strokeStyle = `rgb(${Math.floor(threadRgb.r * 255)}, ${Math.floor(threadRgb.g * 255)}, ${Math.floor(threadRgb.b * 255)})`;
+  const darkValue = 0.75;
+  const darkHex = Math.floor(darkValue * 255);
+  ctx.strokeStyle = `rgb(${darkHex}, ${darkHex}, ${darkHex})`;
   ctx.lineWidth = 2;
   ctx.setLineDash([6, 4]);
 

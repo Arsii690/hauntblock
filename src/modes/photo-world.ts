@@ -3,6 +3,7 @@ import {
   Scene,
   PerspectiveCamera,
   MeshStandardMaterial,
+  MeshBasicMaterial,
   Points,
   BufferGeometry,
   Float32BufferAttribute,
@@ -174,7 +175,7 @@ export function startPhotoWorld(
       camera.position.set(0, 0, 0);
 
       const texture = createNeutralTexture(Math.random);
-      const material = new MeshStandardMaterial({ map: texture, roughness: 0.85 });
+      const material = new MeshBasicMaterial({ map: texture });
       const terrainMesh = new TerrainMesh(blocks, material);
       scene.add(terrainMesh.mesh);
 

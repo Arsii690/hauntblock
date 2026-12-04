@@ -90,15 +90,15 @@ export function buildTerrain(
         }
       }
     }
-    const depth = maxGap > 0 ? Math.max(block.size.x, maxGap) : block.size.x;
+    const thickness = maxGap > 0 ? Math.max(block.size.x, maxGap) : block.size.x;
     blocks[i] = {
       ...block,
       position: {
         x: block.position.x,
         y: block.position.y,
-        z: block.position.z + depth / 2,
+        z: block.position.z - thickness / 2,
       },
-      size: { x: block.size.x, y: block.size.y, z: depth },
+      size: { x: block.size.x, y: block.size.y, z: thickness },
     };
   }
 

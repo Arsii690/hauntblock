@@ -9,7 +9,7 @@ import { BlocksMesh } from './scene/blocks-mesh';
 import { UnpickEffect } from './scene/unpick-effect';
 import { createHud, Hud, HudHandlers } from './ui/hud';
 import { startViewer, ModeHooks } from './modes/viewer';
-import { startFilter, FilterHooks, setBlockSize, setSpook, captureImage, flipCamera, getLastCapture } from './modes/live-filter';
+import { startFilter, FilterHooks, setBlockSize, setSpook, setStitchStrength, captureImage, flipCamera, getLastCapture } from './modes/live-filter';
 import { startPhotoWorld, PhotoWorldHooks } from './modes/photo-world';
 import { createAttractScene, AttractScene } from './scene/attract-scene';
 
@@ -217,7 +217,7 @@ const hud = createHud(overlay, hudHandlers = {
   },
   onCapture: () => {
     if (stopFilter) {
-      captureImage(renderer);
+      captureImage(renderer, hud.notice);
     }
   },
   onFlip: async () => {
@@ -233,6 +233,9 @@ const hud = createHud(overlay, hudHandlers = {
   },
   onSpook: (value: number) => {
     setSpook(value);
+  },
+  onStitchStrength: (value: number) => {
+    setStitchStrength(value);
   },
   onPhotoWorld: () => {
     // Update the "Use last capture" button based on whether there's a capture

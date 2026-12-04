@@ -16,6 +16,7 @@ export interface HudHandlers {
   onFlip(): void;
   onBlockSize(value: number): void;
   onSpook(value: number): void;
+  onStitchStrength(value: number): void;
   onPhotoWorld(): void;
   onPhotoWorldCancel(): void;
   onPhotoChosen(source: Blob | File): void;
@@ -517,6 +518,29 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
     spookGroup.appendChild(spookInput);
 
     slidersContainer.appendChild(spookGroup);
+
+    // Stitch strength slider
+    const stitchGroup = document.createElement('div');
+    stitchGroup.className = 'slider-group';
+
+    const stitchLabel = document.createElement('label');
+    stitchLabel.className = 'slider-label';
+    stitchLabel.textContent = 'Stitches';
+    stitchGroup.appendChild(stitchLabel);
+
+    const stitchInput = document.createElement('input');
+    stitchInput.type = 'range';
+    stitchInput.className = 'slider-input';
+    stitchInput.min = '0';
+    stitchInput.max = '150';
+    stitchInput.value = '100';
+    stitchInput.addEventListener('input', () => {
+      const stitchStrength = parseInt(stitchInput.value, 10) / 100;
+      handlers.onStitchStrength(stitchStrength);
+    });
+    stitchGroup.appendChild(stitchInput);
+
+    slidersContainer.appendChild(stitchGroup);
 
     panel.appendChild(slidersContainer);
 

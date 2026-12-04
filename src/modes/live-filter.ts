@@ -106,6 +106,7 @@ export function startFilter(
       uPalette: { value: paletteArray },
       uReducedMotion: { value: reducedMotion ? 1 : 0 },
       uIntro: { value: reducedMotion ? 1 : 0 },
+      uStitchStrength: { value: 1.0 },
     },
   });
 
@@ -345,15 +346,70 @@ export function setSpook(value: number): void {
 }
 
 /**
+ * Sets the stitch strength.
+ * @param value - Stitch strength from 0 to 1.5
+ */
+export function setStitchStrength(value: number): void {
+  if (filterState) {
+    filterState.material.uniforms.uStitchStrength.value = clamp(value, 0, 1.5);
+  }
+}
+
+/**
  * Captures the current filter view and triggers download.
  * Also stores the capture in filterState.lastCapture.
  * @param renderer - The WebGL renderer to capture from
+ * @param notice - Function to show notice messages
  */
-export function captureImage(renderer: WebGLRenderer): void {
+export function captureImage(renderer: WebGLRenderer, notice: (text: string) => void): void {
   if (!filterState) return;
 
   // Render one frame to ensure what's captured matches the screen
   renderer.render(filterState.scene, filterState.camera);
+
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Flash
+  const flash = document.createElement('div');
+  flash.style.position = 'fixed';
+  flash.style.inset = '0';
+  flash.style.background = 'radial-gradient(circle, rgba(255, 241, 193, 0.6), rgba(255, 241, 193, 0))';
+  flash.style.pointerEvents = 'none';
+  flash.style.opacity = '1';
+  flash.style.transition = reducedMotion ? 'none' : 'opacity 0.25s ease-out';
+  document.body.appendChild(flash);
+
+  // Trigger fade out
+  requestAnimationFrame(() => {
+    flash.style.opacity = '0';
+  });
+
+  // Remove after animation
+  setTimeout(() => {
+    flash.remove();
+  }, 250);
+
+  // Sweep
+  const sweep = document.createElement('div');
+  sweep.style.position = 'fixed';
+  sweep.style.left = '0';
+  sweep.style.right = '0';
+  sweep.style.top = '-2px';
+  sweep.style.height = '2px';
+  sweep.style.background = 'linear-gradient(to right, transparent, #4DFFC3, #FFF1C1, #4DFFC3, transparent)';
+  sweep.style.pointerEvents = 'none';
+  sweep.style.transition = reducedMotion ? 'none' : 'top 0.4s ease-out';
+  document.body.appendChild(sweep);
+
+  // Trigger sweep
+  requestAnimationFrame(() => {
+    sweep.style.top = '100%';
+  });
+
+  // Remove after animation
+  setTimeout(() => {
+    sweep.remove();
+  }, 400);
 
   // Capture to blob immediately in the same task
   renderer.domElement.toBlob((blob) => {
@@ -373,6 +429,9 @@ export function captureImage(renderer: WebGLRenderer): void {
     
     // Revoke after timeout (Safari needs this)
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    
+    // Show notice
+    notice('Saved. Find it in Photo world too.');
   }, 'image/png');
 }
 

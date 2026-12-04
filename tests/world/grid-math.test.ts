@@ -181,3 +181,48 @@ describe('PW13: cameraFovDeg shows the whole photo with no spare margin', () => 
     );
   });
 });
+
+describe('PW-COVER: front faces project exactly to cell rectangles', () => {
+  it('front faces cover cells perfectly', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 2, max: 40 }),
+        fc.integer({ min: 2, max: 30 }),
+        (cols, rows) => {
+          const dims = { cols, rows };
+          const tan30 = Math.tan((30 * Math.PI) / 180);
+          const aspect = cols / rows;
+          const tanVAngle = tan30 / aspect;
+          
+          for (let row = 0; row < rows; row++) {
+            for (let col = 0; col < cols; col++) {
+              const d = Math.random();
+              const dist = depthToDistance(d);
+              const p = unproject(col, row, dist, dims);
+              const { width, height } = cellFootprint(col, row, dist, dims);
+              
+              const ndcXMin = ((col) / cols) * 2 - 1;
+              const ndcXMax = ((col + 1) / cols) * 2 - 1;
+              const ndcYMax = 1 - ((row) / rows) * 2;
+              const ndcYMin = 1 - ((row + 1) / rows) * 2;
+              
+              const frontZ = -dist;
+              
+              const projXMin = (p.x - width / 2) / (-frontZ) / tan30;
+              const projXMax = (p.x + width / 2) / (-frontZ) / tan30;
+              const projYMin = (p.y - height / 2) / (-frontZ) / tanVAngle;
+              const projYMax = (p.y + height / 2) / (-frontZ) / tanVAngle;
+              
+              if (Math.abs(projXMin - ndcXMin) > 1e-9) return false;
+              if (Math.abs(projXMax - ndcXMax) > 1e-9) return false;
+              if (Math.abs(projYMin - ndcYMin) > 1e-9) return false;
+              if (Math.abs(projYMax - ndcYMax) > 1e-9) return false;
+            }
+          }
+          return true;
+        }
+      ),
+      { numRuns: 200 }
+    );
+  });
+});

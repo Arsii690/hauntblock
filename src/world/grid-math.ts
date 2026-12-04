@@ -47,14 +47,10 @@ export function unproject(
   const tan30 = Math.tan((30 * Math.PI) / 180);
   const aspect = dims.cols / dims.rows;
   const tanVAngle = tan30 / aspect;
-  const dirX = tan30 * ndcX;
-  const dirY = tanVAngle * ndcY;
-  const dirZ = -1;
-  const len = Math.sqrt(dirX * dirX + dirY * dirY + dirZ * dirZ);
   return {
-    x: (dirX / len) * dist,
-    y: (dirY / len) * dist,
-    z: (dirZ / len) * dist,
+    x: ndcX * tan30 * dist,
+    y: ndcY * tanVAngle * dist,
+    z: -dist,
   };
 }
 

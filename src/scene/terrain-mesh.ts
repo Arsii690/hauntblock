@@ -1,13 +1,14 @@
 import {
   InstancedMesh,
   BoxGeometry,
-  MeshStandardMaterial,
+  MeshBasicMaterial,
   Color,
   Matrix4,
   Vector3,
   Quaternion,
   Ray,
   Box3,
+  SRGBColorSpace,
 } from 'three';
 import { TerrainBlock } from '../world/terrain-builder';
 
@@ -16,10 +17,6 @@ const TEMP_POSITION = new Vector3();
 const TEMP_SCALE = new Vector3();
 const TEMP_QUATERNION = new Quaternion();
 const TEMP_COLOR = new Color();
-const TEMP_FORWARD = new Vector3();
-const TEMP_UP = new Vector3();
-const TEMP_RIGHT = new Vector3();
-const TEMP_UP2 = new Vector3();
 const TEMP_RAY_ORIGIN = new Vector3();
 const TEMP_RAY_DIR = new Vector3();
 const TEMP_BOX = new Box3();
@@ -32,7 +29,7 @@ export class TerrainMesh {
   private readonly matrices: Matrix4[];
   private readonly quaternions: Quaternion[];
 
-  constructor(blocks: TerrainBlock[], material: MeshStandardMaterial) {
+  constructor(blocks: TerrainBlock[], material: MeshBasicMaterial) {
     this.blocks = blocks;
     this.hidden = new Set();
     this.matrices = [];
@@ -46,21 +43,7 @@ export class TerrainMesh {
       const block = blocks[i];
 
       TEMP_POSITION.set(block.position.x, block.position.y, block.position.z);
-      TEMP_FORWARD.copy(TEMP_POSITION).normalize().negate();
-
-      TEMP_UP.set(0, 1, 0);
-      TEMP_RIGHT.crossVectors(TEMP_UP, TEMP_FORWARD);
-      const rightLen = TEMP_RIGHT.length();
-      if (rightLen < 0.001) {
-        TEMP_RIGHT.set(1, 0, 0);
-      } else {
-        TEMP_RIGHT.divideScalar(rightLen);
-      }
-
-      TEMP_UP2.crossVectors(TEMP_FORWARD, TEMP_RIGHT);
-
-      TEMP_MATRIX.makeBasis(TEMP_RIGHT, TEMP_UP2, TEMP_FORWARD);
-      TEMP_QUATERNION.setFromRotationMatrix(TEMP_MATRIX);
+      TEMP_QUATERNION.set(0, 0, 0, 1);
       this.quaternions.push(TEMP_QUATERNION.clone());
 
       TEMP_SCALE.set(block.size.x, block.size.y, block.size.z);
