@@ -260,15 +260,28 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
     title.textContent = 'Hauntblock';
     content.appendChild(title);
 
+    const subtitle = document.createElement('p');
+    subtitle.className = 'home-subtitle';
+    subtitle.textContent = 'Your world, stitched into blocks.';
+    content.appendChild(subtitle);
+
     const liveFilterButton = document.createElement('button');
     liveFilterButton.className = 'btn home-btn';
     liveFilterButton.textContent = 'Live filter';
+    const liveFilterSub = document.createElement('span');
+    liveFilterSub.className = 'btn-subtitle';
+    liveFilterSub.textContent = 'Your camera, stitched live.';
+    liveFilterButton.appendChild(liveFilterSub);
     liveFilterButton.addEventListener('click', () => handlers.onLiveFilter());
     content.appendChild(liveFilterButton);
 
     const buildAnywhereButton = document.createElement('button');
     buildAnywhereButton.className = 'btn home-btn';
     buildAnywhereButton.textContent = 'Build anywhere';
+    const buildAnywhereSub = document.createElement('span');
+    buildAnywhereSub.className = 'btn-subtitle';
+    buildAnywhereSub.textContent = 'A cozy block sandbox.';
+    buildAnywhereButton.appendChild(buildAnywhereSub);
     buildAnywhereButton.addEventListener('click', () => {
       handlers.onExplore();
     });
@@ -277,8 +290,34 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
     const photoWorldButton = document.createElement('button');
     photoWorldButton.className = 'btn home-btn';
     photoWorldButton.textContent = 'Photo world';
+    const photoWorldSub = document.createElement('span');
+    photoWorldSub.className = 'btn-subtitle';
+    photoWorldSub.textContent = 'Walk inside a photo.';
+    photoWorldButton.appendChild(photoWorldSub);
     photoWorldButton.addEventListener('click', () => handlers.onPhotoWorld());
     content.appendChild(photoWorldButton);
+
+    const footer = document.createElement('div');
+    footer.className = 'home-footer';
+
+    const kiroLink = document.createElement('a');
+    kiroLink.href = 'https://kiro.ai/';
+    kiroLink.target = '_blank';
+    kiroLink.rel = 'noopener';
+    kiroLink.textContent = 'Made with Kiro';
+
+    const middot = document.createTextNode(' \u00B7 ');
+
+    const sourceLink = document.createElement('a');
+    sourceLink.href = 'https://github.com/Arsii690/hauntblock';
+    sourceLink.target = '_blank';
+    sourceLink.rel = 'noopener';
+    sourceLink.textContent = 'Source';
+
+    footer.appendChild(kiroLink);
+    footer.appendChild(middot);
+    footer.appendChild(sourceLink);
+    content.appendChild(footer);
 
     panel.appendChild(content);
     return panel;

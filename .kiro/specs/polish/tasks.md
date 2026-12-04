@@ -1,6 +1,6 @@
 # Tasks: Polish
 
-- [ ] 1. Living home screen
+- [x] 1. Living home screen
   - Files to create:
     - src/scene/attract-scene.ts
   - Files to modify:

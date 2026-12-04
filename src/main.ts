@@ -11,6 +11,7 @@ import { createHud, Hud, HudHandlers } from './ui/hud';
 import { startViewer, ModeHooks } from './modes/viewer';
 import { startFilter, FilterHooks, setBlockSize, setSpook, captureImage, flipCamera, getLastCapture } from './modes/live-filter';
 import { startPhotoWorld, PhotoWorldHooks } from './modes/photo-world';
+import { createAttractScene, AttractScene } from './scene/attract-scene';
 
 // DOM elements
 const app = document.getElementById('app')!;
@@ -145,6 +146,7 @@ const hud = createHud(overlay, hudHandlers = {
     // Stop viewer
     stopViewer();
     hud.setMode('home');
+    attractScene.start();
   },
   onExplore: () => {
     // Stop filter if running
@@ -152,6 +154,8 @@ const hud = createHud(overlay, hudHandlers = {
       stopFilter();
       stopFilter = null;
     }
+    // Stop attract scene
+    attractScene.stop();
     // Start viewer
     hud.setMode('viewer');
     startViewerMode();
@@ -159,6 +163,8 @@ const hud = createHud(overlay, hudHandlers = {
   onLiveFilter: async () => {
     // Stop viewer first
     stopViewer();
+    // Stop attract scene
+    attractScene.stop();
 
     // Check for HTTPS or localhost
     const isHttps = location.protocol === 'https:';
@@ -326,6 +332,9 @@ const hud = createHud(overlay, hudHandlers = {
   },
 });
 
+// Create attract scene
+const attractScene = createAttractScene(renderer);
+
 // State
 let selectedType: BlockType = 0;
 let selectedTool: Tool = 'build';
@@ -445,6 +454,7 @@ async function init(): Promise<void> {
 
   // Show the home screen initially
   hud.setMode('home');
+  attractScene.start();
 
   // Set initial HUD state
   hud.setType(selectedType);
