@@ -9,6 +9,7 @@ import {
   PointsMaterial,
   Raycaster,
   Euler,
+  Vector2,
   Vector3,
   Quaternion,
   Matrix4,
@@ -22,7 +23,15 @@ import { createHollow } from '../scene/hollow';
 import { addAtmosphere } from '../scene/atmosphere';
 import { buildSpatialHash, distanceToBox } from '../world/collision';
 import { deviceOrientationToQuaternion } from '../world/device-orientation';
+import { BlockWorld } from '../core/world';
+import { BlocksMesh } from '../scene/blocks-mesh';
+import { createBlockMaterials } from '../scene/block-textures';
+import { UnpickEffect } from '../scene/unpick-effect';
+import { raycastBlocks } from '../core/raycast';
+import { cellOnSurface, cellOnFace } from '../core/placement';
 import type { Hud } from '../ui/hud';
+import type { BlockType, Cell } from '../core/types';
+import type { Change } from '../core/world';
 
 export interface PhotoWorldHooks {
   notice(text: string): void;
@@ -183,6 +192,15 @@ export function startPhotoWorld(
       const dust = new Points(dustGeometry, dustMaterial);
       scene.add(dust);
 
+      // Create player world and blocks
+      const world = new BlockWorld();
+      const blockMaterials = createBlockMaterials(Math.random);
+      const blocksMesh = new BlocksMesh(blockMaterials);
+      scene.add(blocksMesh.group);
+
+      const unpickEffect = new UnpickEffect(blockMaterials);
+      scene.add(unpickEffect.object);
+
       const order = revealOrder(blocks);
       const startTime = performance.now();
 
@@ -191,6 +209,19 @@ export function startPhotoWorld(
       let lookId: number | null = null;
       let lastX = 0;
       let lastY = 0;
+      let downX = 0;
+      let downY = 0;
+      let downTime = 0;
+
+      let firstKnockOut = true;
+
+      interface UndoStep {
+        playerChanges: Change[] | null;
+        terrainCellIndex: number | null;
+        terrainWasHidden: boolean;
+      }
+
+      const undoHistory: UndoStep[] = [];
 
       const playerPos = new Vector3(0, 0, 0);
       const spatialHash = buildSpatialHash(blocks);
@@ -254,6 +285,8 @@ export function startPhotoWorld(
       const tempQuat2 = new Quaternion();
       const tempVec = new Vector3();
       const tempMatrix = new Matrix4();
+      const raycaster = new Raycaster();
+      const ndcVector = new Vector2();
 
       handlePointerDown = (e: PointerEvent): void => {
         if (e.button !== 0) return;
@@ -261,6 +294,9 @@ export function startPhotoWorld(
           lookId = e.pointerId;
           lastX = e.clientX;
           lastY = e.clientY;
+          downX = e.clientX;
+          downY = e.clientY;
+          downTime = performance.now();
           renderer.domElement.setPointerCapture(e.pointerId);
         }
       };
@@ -281,6 +317,184 @@ export function startPhotoWorld(
 
       handlePointerUp = (e: PointerEvent): void => {
         if (e.pointerId === lookId) {
+          // Check if it's a tap
+          const elapsed = performance.now() - downTime;
+          const distX = e.clientX - downX;
+          const distY = e.clientY - downY;
+          const distance = Math.sqrt(distX * distX + distY * distY);
+          
+          if (elapsed < 300 && distance < 6 && camera) {
+            // It's a tap - raycast and build/unpick
+            const ndcX = (downX / window.innerWidth) * 2 - 1;
+            const ndcY = -(downY / window.innerHeight) * 2 + 1;
+            ndcVector.set(ndcX, ndcY);
+            raycaster.setFromCamera(ndcVector, camera);
+
+            // Raycast player blocks
+            const playerHit = raycastBlocks(
+              camera.position,
+              raycaster.ray.direction,
+              20,
+              (c) => world.get(c) !== null
+            );
+
+            // Raycast terrain
+            const terrainHit = terrainMesh.raycast(raycaster.ray, 20);
+
+            // Choose closer hit
+            let hitTerrain = false;
+            let hitPlayer = false;
+            let hitCell: Cell | null = null;
+            let hitNormal: Cell | null = null;
+            let hitTerrainCellIndex = -1;
+            let hitTerrainBlock: TerrainBlock | null = null;
+
+            if (playerHit && terrainHit) {
+              if (terrainHit.distance < playerHit.distance) {
+                hitTerrain = true;
+                hitTerrainCellIndex = terrainHit.block.cellIndex;
+                hitTerrainBlock = terrainHit.block;
+              } else {
+                hitPlayer = true;
+                hitCell = playerHit.cell;
+                hitNormal = playerHit.normal;
+              }
+            } else if (terrainHit) {
+              hitTerrain = true;
+              hitTerrainCellIndex = terrainHit.block.cellIndex;
+              hitTerrainBlock = terrainHit.block;
+            } else if (playerHit) {
+              hitPlayer = true;
+              hitCell = playerHit.cell;
+              hitNormal = playerHit.normal;
+            }
+
+            const tool = hud.getTool();
+            const currentType = hud.getCurrentType();
+
+            if (tool === 'build') {
+              if (hitPlayer && hitCell && hitNormal) {
+                // Build on player block
+                const targetCell = cellOnFace({ cell: hitCell, normal: hitNormal, distance: 0 });
+                const result = world.place(targetCell, currentType);
+                if (result === 'placed') {
+                  // Record undo
+                  undoHistory.push({
+                    playerChanges: [{ cell: targetCell, before: null, after: currentType }],
+                    terrainCellIndex: null,
+                    terrainWasHidden: false,
+                  });
+                  if (undoHistory.length > 500) {
+                    undoHistory.shift();
+                  }
+                  // Update mesh
+                  const allBlocks: { cell: Cell; type: BlockType }[] = [];
+                  for (let x = -512; x <= 511; x++) {
+                    for (let y = -512; y <= 511; y++) {
+                      for (let z = -512; z <= 511; z++) {
+                        const c = { x, y, z };
+                        const t = world.get(c);
+                        if (t !== null) {
+                          allBlocks.push({ cell: c, type: t });
+                        }
+                      }
+                    }
+                  }
+                  blocksMesh.sync(allBlocks);
+                }
+              } else if (hitTerrain && hitTerrainBlock) {
+                // Build on terrain
+                const point = {
+                  x: hitTerrainBlock.position.x,
+                  y: hitTerrainBlock.position.y,
+                  z: hitTerrainBlock.position.z,
+                };
+                const normal = {
+                  x: -hitTerrainBlock.position.x,
+                  y: -hitTerrainBlock.position.y,
+                  z: -hitTerrainBlock.position.z,
+                };
+                const targetCell = cellOnSurface(point, normal);
+                const result = world.place(targetCell, currentType);
+                if (result === 'placed') {
+                  undoHistory.push({
+                    playerChanges: [{ cell: targetCell, before: null, after: currentType }],
+                    terrainCellIndex: null,
+                    terrainWasHidden: false,
+                  });
+                  if (undoHistory.length > 500) {
+                    undoHistory.shift();
+                  }
+                  const allBlocks: { cell: Cell; type: BlockType }[] = [];
+                  for (let x = -512; x <= 511; x++) {
+                    for (let y = -512; y <= 511; y++) {
+                      for (let z = -512; z <= 511; z++) {
+                        const c = { x, y, z };
+                        const t = world.get(c);
+                        if (t !== null) {
+                          allBlocks.push({ cell: c, type: t });
+                        }
+                      }
+                    }
+                  }
+                  blocksMesh.sync(allBlocks);
+                }
+              }
+            } else {
+              // Unpick
+              if (hitPlayer && hitCell) {
+                // Unpick player block
+                const type = world.get(hitCell);
+                if (type !== null) {
+                  const result = world.remove(hitCell);
+                  if (result === 'removed') {
+                    unpickEffect.start(hitCell, type, performance.now());
+                    undoHistory.push({
+                      playerChanges: [{ cell: hitCell, before: type, after: null }],
+                      terrainCellIndex: null,
+                      terrainWasHidden: false,
+                    });
+                    if (undoHistory.length > 500) {
+                      undoHistory.shift();
+                    }
+                    const allBlocks: { cell: Cell; type: BlockType }[] = [];
+                    for (let x = -512; x <= 511; x++) {
+                      for (let y = -512; y <= 511; y++) {
+                        for (let z = -512; z <= 511; z++) {
+                          const c = { x, y, z };
+                          const t = world.get(c);
+                          if (t !== null) {
+                            allBlocks.push({ cell: c, type: t });
+                          }
+                        }
+                      }
+                    }
+                    blocksMesh.sync(allBlocks);
+                  }
+                }
+              } else if (hitTerrain && hitTerrainBlock) {
+                // Knock out terrain block
+                if (!terrainMesh.isHidden(hitTerrainCellIndex)) {
+                  terrainMesh.hide(hitTerrainCellIndex);
+                  unpickEffect.startBox(hitTerrainBlock.position, hitTerrainBlock.size, performance.now());
+                  if (firstKnockOut) {
+                    firstKnockOut = false;
+                    hooks.notice('You opened the Hollow.');
+                    setTimeout(() => hooks.notice(''), 2000);
+                  }
+                  undoHistory.push({
+                    playerChanges: null,
+                    terrainCellIndex: hitTerrainCellIndex,
+                    terrainWasHidden: false,
+                  });
+                  if (undoHistory.length > 500) {
+                    undoHistory.shift();
+                  }
+                }
+              }
+            }
+          }
+          
           lookId = null;
         }
       };
@@ -434,6 +648,9 @@ export function startPhotoWorld(
         camera.position.copy(playerPos);
         lantern.position.copy(camera.position);
 
+        // Update unpick effect
+        unpickEffect.update(time);
+
         if (tiltEnabled) {
           const screenOrientation = (screen.orientation?.angle ?? 0) % 360;
           const baseQuat = deviceOrientationToQuaternion(deviceAlpha, deviceBeta, deviceGamma, screenOrientation);
@@ -484,7 +701,95 @@ export function startPhotoWorld(
         }
       };
 
-      (window as unknown as { _photoWorldOnTiltToggle?: (enabled: boolean) => void })._photoWorldOnTiltToggle = originalOnTiltToggle;
+      const handleUndo = (): void => {
+        if (undoHistory.length === 0) return;
+        const step = undoHistory.pop()!;
+        
+        if (step.playerChanges) {
+          // Reverse player block changes
+          for (const change of step.playerChanges) {
+            if (change.before === null) {
+              // Was placed, now remove
+              world.remove(change.cell);
+            } else {
+              // Was removed or changed, restore
+              world.place(change.cell, change.before);
+            }
+          }
+          // Update mesh
+          const allBlocks: { cell: Cell; type: BlockType }[] = [];
+          for (let x = -512; x <= 511; x++) {
+            for (let y = -512; y <= 511; y++) {
+              for (let z = -512; z <= 511; z++) {
+                const c = { x, y, z };
+                const t = world.get(c);
+                if (t !== null) {
+                  allBlocks.push({ cell: c, type: t });
+                }
+              }
+            }
+          }
+          blocksMesh.sync(allBlocks);
+        }
+        
+        if (step.terrainCellIndex !== null) {
+          // Restore terrain block
+          terrainMesh.show(step.terrainCellIndex);
+        }
+      };
+
+      const handleClear = (): void => {
+        // Record all current blocks for undo
+        const changes: Change[] = [];
+        for (let x = -512; x <= 511; x++) {
+          for (let y = -512; y <= 511; y++) {
+            for (let z = -512; z <= 511; z++) {
+              const c = { x, y, z };
+              const t = world.get(c);
+              if (t !== null) {
+                changes.push({ cell: c, before: t, after: null });
+                world.remove(c);
+              }
+            }
+          }
+        }
+        
+        if (changes.length > 0) {
+          undoHistory.push({
+            playerChanges: changes,
+            terrainCellIndex: null,
+            terrainWasHidden: false,
+          });
+          if (undoHistory.length > 500) {
+            undoHistory.shift();
+          }
+        }
+        
+        blocksMesh.sync([]);
+      };
+
+      const handleSavePicture = (): void => {
+        renderer.domElement.toBlob((blob) => {
+          if (blob) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'hauntblock-world.png';
+            a.click();
+            URL.revokeObjectURL(url);
+          }
+        });
+      };
+
+      (window as unknown as { 
+        _photoWorldOnTiltToggle?: (enabled: boolean) => void;
+        _photoWorldOnUndo?: () => void;
+        _photoWorldOnClear?: () => void;
+        _photoWorldOnSavePicture?: () => void;
+      })._photoWorldOnTiltToggle = originalOnTiltToggle;
+      (window as unknown as { _photoWorldOnUndo?: () => void })._photoWorldOnUndo = handleUndo;
+      (window as unknown as { _photoWorldOnClear?: () => void })._photoWorldOnClear = handleClear;
+      (window as unknown as { _photoWorldOnSavePicture?: () => void })._photoWorldOnSavePicture = handleSavePicture;
     } else if (msg.kind === 'error') {
       if (worker) {
         worker.terminate();

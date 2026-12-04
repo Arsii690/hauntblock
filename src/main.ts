@@ -46,6 +46,15 @@ const hud = createHud(overlay, hudHandlers = {
     hud.setTool(tool);
   },
   onUndo: () => {
+    // Check if we're in photo world mode
+    if ((window as unknown as { _photoWorldOnUndo?: () => void })._photoWorldOnUndo) {
+      const handler = (window as unknown as { _photoWorldOnUndo?: () => void })._photoWorldOnUndo;
+      if (handler) {
+        handler();
+        return;
+      }
+    }
+    
     const result = world.undo();
     if (result === null) {
       hud.notice('Nothing to undo.');
@@ -55,6 +64,15 @@ const hud = createHud(overlay, hudHandlers = {
     }
   },
   onClear: () => {
+    // Check if we're in photo world mode
+    if ((window as unknown as { _photoWorldOnClear?: () => void })._photoWorldOnClear) {
+      const handler = (window as unknown as { _photoWorldOnClear?: () => void })._photoWorldOnClear;
+      if (handler) {
+        handler();
+        return;
+      }
+    }
+    
     const removed = world.clear();
     if (removed > 0) {
       blocks.sync(world.blocks());
@@ -288,6 +306,14 @@ const hud = createHud(overlay, hudHandlers = {
     }
   },
   onSavePicture: () => {
+    // Check if we're in photo world mode
+    const handler = (window as unknown as { _photoWorldOnSavePicture?: () => void })._photoWorldOnSavePicture;
+    if (handler) {
+      handler();
+      return;
+    }
+    
+    // Fallback for other modes
     renderer.domElement.toBlob((blob) => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);

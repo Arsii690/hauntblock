@@ -69,6 +69,30 @@ export class UnpickEffect {
     this.object.visible = true;
   }
 
+  startBox(position: { x: number; y: number; z: number }, size: { x: number; y: number; z: number }, nowMs: number): void {
+    if (this.reducedMotion) {
+      this.object.visible = false;
+      return;
+    }
+
+    // Move to position
+    this.object.position.set(position.x, position.y, position.z);
+
+    // Set scale to match terrain block size
+    this.object.scale.set(size.x / 0.1, size.y / 0.1, size.z / 0.1);
+    
+    // Use a default material with full opacity
+    this.box.material = this.transparentMaterials[0];
+    this.box.material.opacity = 1;
+
+    // Reset line draw range
+    const lineGeo = this.line.geometry as EdgesGeometry;
+    lineGeo.setDrawRange(0, 0);
+
+    this.startTime = nowMs;
+    this.object.visible = true;
+  }
+
   update(nowMs: number): void {
     if (this.startTime === null || !this.object.visible) {
       return;

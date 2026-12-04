@@ -34,6 +34,8 @@ export interface Hud {
   updateUseLastCaptureButton(hasCapture: boolean): void;
   getJoystickOutput(): { x: number; y: number };
   isRunPressed(): boolean;
+  getTool(): Tool;
+  getCurrentType(): BlockType;
 }
 
 interface BlockInfo {
@@ -168,6 +170,12 @@ export function createHud(overlay: HTMLElement, handlers: HudHandlers): Hud {
     },
     isRunPressed(): boolean {
       return runPressed;
+    },
+    getTool(): Tool {
+      return currentTool;
+    },
+    getCurrentType(): BlockType {
+      return currentType;
     },
   };
 
