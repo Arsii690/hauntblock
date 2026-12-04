@@ -86,7 +86,7 @@ Voice: ElevenLabs
 
 ## iPhone Shot List for Owner
 
-Record these clips on your iPhone. Tap to focus before recording. Hold steady. Record landscape orientation where possible.
+Record these clips on your iPhone. Tap to focus before recording. Hold steady. Record portrait orientation. The edit will place each clip in a 16:9 frame with captions beside it.
 
 1. **Live filter transformation (Scene 1, 10 seconds):**
    - Open the live site, tap Live filter.

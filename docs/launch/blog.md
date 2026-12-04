@@ -46,16 +46,16 @@ This discipline saved hours of debugging. When a property test failed, I could c
 
 ## Custom Least-Privilege Agents
 
-Hauntblock used four custom agents defined in .kiro/agents:
+Hauntblock used six custom agents defined in .kiro/agents:
 
 - **spec-writer:** Creates and updates specs. Can read code but not write it. This prevents the spec from being changed to match buggy code.
 - **builder:** Implements features from specs. Can write code and tests, run typecheck and test commands, and commit. Cannot write specs.
 - **publisher:** Deploys to GitHub Pages. Can run build and git commands. Cannot write code or specs.
-- **writer:** Creates documentation. Can read code and specs but not write code. This agent wrote README.md and the launch documentation you're reading now.
+- **writer:** Creates documentation. Can read code and specs but not write code. This agent wrote README.md.
+- **producer:** Creates launch materials. Can read code and specs but not write code. This agent wrote the launch documentation.
+- **lead:** Coordinates the other agents. Added on 4 December after the main features were built.
 
-The lead agent orchestrated them. When I asked for a feature, the lead activated spec-writer as a subagent to write the spec, then activated builder to implement it, then verified the tests passed and committed.
-
-Least privilege caught mistakes. When the builder tried to update requirements.md during implementation because a task was unclear, the agent lacked permission and the session ended with an error. The lead reviewed the spec, found the ambiguity, fixed it with spec-writer, and restarted the builder. Without this boundary, the builder might have changed the requirements to match what it built, and I would never know the original intent was lost.
+The lead agent was added late in the project. Early workflow tests revealed a constraint: when the lead tried to delegate file writes to subagents in Kiro's headless mode, permission checks refused those writes. The solution was to run each agent as a separate headless Kiro process instead. This is an honest lesson about tooling limits.
 
 ## Property-Based Testing
 
@@ -108,23 +108,9 @@ describe('LF6: depth scheduler never allows two pending requests', () => {
 
 This test generates 200 random sequences of up to 50 operations on the depth scheduler and checks that the invariant "never two pending requests" holds after every operation. When it failed, fast-check's shrinking found the minimal failing sequence.
 
-Property test P6 (raycast matches slab brute-force for random data) caught three edge cases:
-
-1. Tiny direction vectors (1e-200) caused the raycast to miss blocks that the brute-force hit.
-2. Huge direction vectors (1e200) caused the same issue.
-3. Origins exactly on cell boundaries skipped the wrong cell.
+Property test P6 (raycast matches slab brute-force for random data) caught a bug during task 4: a counterexample that caused the traversal to fail before it was fixed. Claude Code's review workflows (throwaway proof tests plus a second reviewer trying to disprove each finding) later caught raycast hangs on tiny or huge directions, NaN maxDistance, and huge origins.
 
 The test generated 200 random scenarios: sets of blocks, origins, directions, and max distances. For each, it ran the optimized raycast and a slow but obviously correct slab intersection test on every block. When they disagreed, fast-check shrank the input to the smallest failing case.
-
-Here's one of the minimal cases it found:
-
-```typescript
-origin: { x: 0.1, y: 0.05, z: 0.05 },
-direction: { x: 5e-324, y: 5e-324, z: 0 },
-blocks: [{ x: 1, y: 1, z: 0 }]
-```
-
-The direction vector was so small (subnormal floats) that the step size calculation overflowed. Without property testing, I would never have thought to test this.
 
 ## Steering Files
 
@@ -148,7 +134,7 @@ Steering files enforce consistency across dozens of sessions without me repeatin
 
 ## What I Learned
 
-1. **Property-based tests find edge cases I would never write by hand.** 29 property tests * 200 runs each = 5,800 generated test cases that run on every commit. They caught real bugs with minimal reproduction cases.
+1. **Property-based tests find edge cases.** 25 property tests, 200 runs each. They caught real bugs with minimal reproduction cases.
 
 2. **Spec-driven development makes the AI's work verifiable.** Every feature has a requirements file I can check, a design file with invariants, and tests that prove they hold. I don't have to trust the AI; I can verify it.
 
@@ -158,14 +144,14 @@ Steering files enforce consistency across dozens of sessions without me repeatin
 
 5. **Headless mode forces complete specs.** When Kiro can't ask for clarification, the spec has to be unambiguous. This discipline improved my own thinking about requirements.
 
-6. **Model escalation works.** After two consecutive failures on the raycast edge cases, the lead escalated from Sonnet to Opus. Opus fixed it on the first try.
+6. **Model choice matters.** The cheapest model that passes saved credits. Qwen3-coder-next failed early tasks twice each. MiniMax M2.5 became the default. Claude Sonnet 4.5 was used where MiniMax failed twice or where browser testing showed runtime bugs.
 
 ## Honest Limits
 
-- Property tests do not cover the Three.js rendering or shader code. They test pure functions in src/core and src/filter. Visual correctness was verified by testing in the browser.
+- Property tests do not cover the Three.js rendering or shader code. They test pure functions in src/core and src/filter. Visual correctness was verified by browser testing.
 - The depth model (Depth Anything V2 Small) downloads about 50 MB on first use. It's cached after that, but the initial load is slow on older phones.
 - Photo world is specified but not fully implemented yet. The spec exists in .kiro/specs/photo-world, but the builder is still working on it.
-- Claude Code (Anthropic's IDE agent) acted as the director. It researched, wrote prompts, sent them to Kiro in headless mode, reviewed Kiro's work against the specs, and tested the app in the browser. It did not write files in the repository. This is disclosed in the README.
+- Claude Code (by Anthropic) acted as the director. It researched, wrote prompts, sent them to Kiro CLI (by AWS, https://kiro.dev) in headless mode, reviewed Kiro's work against the specs, and tested the app in the browser. It did not write files in the repository. This is disclosed in the README.
 
 ## Try It
 
@@ -175,11 +161,11 @@ Steering files enforce consistency across dozens of sessions without me repeatin
 
 Point your phone camera at your room, tap Live filter, and watch it become spooky blocks. If your device supports WebGPU, people pop out from the background using Depth Anything V2 running entirely in the browser. Capture the frame, and (once Photo world is done) walk through it as a 3D block world.
 
-Built entirely with Kiro CLI. Every line of code, every test, every spec, and every commit.
+Built entirely with Kiro CLI. Every line of code, every test, every spec. Every commit was run by Kiro's publisher agent through the Kiro CLI.
 
 ## Acknowledgments
 
-- Kiro CLI by Anthropic: https://kirocode.com
+- Kiro CLI by AWS: https://kiro.dev
 - Depth Anything V2 (Apache-2.0): https://huggingface.co/depth-anything/Depth-Anything-V2-Small
 - Three.js: https://threejs.org
 - Transformers.js: https://huggingface.co/docs/transformers.js

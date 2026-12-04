@@ -6,9 +6,9 @@
 
 ## X Option 1 (Technical)
 
-#KiroweenHackathon26 I built Hauntblock: turn your phone camera into spooky blocks, walk through photos as 3D worlds. Every line written by Kiro with spec-driven dev + property tests. 29 tests * 200 runs = 5,800 cases. Caught 3 raycast bugs. Live: https://arsii690.github.io/hauntblock/ Code: https://github.com/Arsii690/hauntblock
+#KiroweenHackathon26 I built Hauntblock: turn your phone camera into spooky blocks, walk through photos as 3D worlds. Every line written by Kiro with spec-driven dev + 25 property tests (200 runs each). Caught raycast bugs. Live: https://arsii690.github.io/hauntblock/ Code: https://github.com/Arsii690/hauntblock
 
-(278 characters)
+(269 characters)
 
 ---
 
@@ -22,7 +22,7 @@
 
 ## X Option 3 (AI workflow angle)
 
-#KiroweenHackathon26 Hauntblock: spooky block camera filter + walkable photo worlds. Built with Kiro's custom agents (spec-writer, builder, publisher) + 29 property tests. Fast-check caught edge cases I'd never write by hand. Every commit by Kiro. Live: https://arsii690.github.io/hauntblock/ Code: https://github.com/Arsii690/hauntblock
+#KiroweenHackathon26 Hauntblock: spooky block camera filter + walkable photo worlds. Built with Kiro's custom agents (spec-writer, builder, publisher, writer, producer, lead) + 25 property tests. Fast-check caught edge cases. Every commit by Kiro's publisher. Live: https://arsii690.github.io/hauntblock/ Code: https://github.com/Arsii690/hauntblock
 
 (280 characters)
 
@@ -40,19 +40,19 @@ I just finished Hauntblock for the Kiroween 2026 hackathon: a spooky-cozy block-
 Everything runs in the browser. No app store, no servers, no uploads.
 
 **How I used Kiro:**
-- Spec-driven: Every feature started with requirements.md, design.md, and tasks.md. The AI wrote the spec first, I reviewed it, then it implemented.
-- Custom agents: I defined four agents with narrow permissions: spec-writer (writes specs, can't write code), builder (writes code, can't write specs), publisher (deploys), and writer (documents). The lead agent orchestrated them.
-- Property-based testing: Every invariant got a fast-check property test with 200 runs. 29 tests = 5,800 generated test cases per run. They caught real bugs like raycast failing on subnormal direction vectors (5e-324).
+- Spec-driven: Every feature started with requirements.md, design.md, and tasks.md. The spec-writer agent wrote the spec first, I reviewed it, then the builder implemented.
+- Custom agents: I defined six agents with narrow permissions: spec-writer (writes specs, can't write code), builder (writes code, can't write specs), publisher (deploys), writer (documents), producer (launch materials), and lead (coordinates). The lead was added after the main features were built. Early workflow tests revealed a constraint: when the lead tried to delegate file writes to subagents in Kiro's headless mode, permission checks refused those writes. The solution was to run each agent as a separate headless Kiro process instead. Honest lesson about tooling limits.
+- Property-based testing: Every invariant got a fast-check property test with 200 runs. 25 tests, 129 test cases. They caught real bugs like a raycast counterexample during task 4.
 - Steering files: Persistent rules (art-direction.md, product.md, structure.md, tech.md) that applied to every session. Once I wrote "WebXR was removed," Kiro never tried to add it back.
 
 **What I learned:**
-- Property tests find edge cases I'd never write by hand. Fast-check's shrinking gives you the minimal failing case.
+- Property tests find edge cases. Fast-check's shrinking gives you the minimal failing case.
 - Spec-driven development makes AI work verifiable. I can check the requirements, the design, and the tests to see if the feature is correct.
 - Least-privilege agents reduce mistakes. The spec-writer can't accidentally write code, and the builder can't accidentally rewrite the requirements.
 - Headless mode forces complete specs. When the AI can't ask for clarification, the spec has to be unambiguous.
 
 **Disclosure:**
-Claude Code (Anthropic) acted as the director: research, prompts, reviews, browser testing. It did not write files. Kiro CLI wrote every line of code, every test, every spec, and every commit.
+Claude Code (by Anthropic) acted as the director: research, prompts, reviews, browser testing. It did not write files. Kiro CLI (by AWS, https://kiro.dev) wrote every line of code, every test, every spec. Kiro's publisher agent ran every commit.
 
 **Try it:**
 Live: https://arsii690.github.io/hauntblock/

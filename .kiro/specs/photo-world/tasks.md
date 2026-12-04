@@ -6,7 +6,7 @@
   - Requirements: 1
   - Done when npm test, npm run typecheck and npm run build pass. The home screen's "Photo world" button opens the photo input panel with three buttons and a close icon. "Use last capture" is disabled when getLastCapture() returns null. Closing without a photo returns to the home screen. Choosing a photo decodes it, limits the long side to 1024 px, and calls startPhotoWorld (which does not exist yet, so this will error; that is expected).
 
-- [ ] 2. Pure world maths and properties
+- [x] 2. Pure world maths and properties
   - Create: src/world/grid-math.ts (gridDims, depthToDistance, unproject, cellFootprint, cameraFovDeg), src/world/palette-grade.ts (RGB, PALETTE, nearestPaletteIndex, gradeColor), src/world/terrain-builder.ts (TerrainBlock, buildTerrain, revealOrder), tests/world/grid-math.test.ts, tests/world/palette-grade.test.ts, tests/world/terrain-builder.test.ts
   - Properties: PW1, PW2, PW3, PW4, PW5, PW6, PW7, PW13
   - Requirements: 3
