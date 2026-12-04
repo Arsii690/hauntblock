@@ -4,9 +4,18 @@ inclusion: always
 
 # Structure
 
-- src/haunt: the horror experience (grade.ts for two pass rendering, grade-shader.ts, grade-math.ts for the pixel grade; vision.ts for MediaPipe pose and detector; space.ts for pure maths; voxel.ts and models.ts for 3D voxel construction; fx-canvas.ts for 2D skeletons and portals; creatures.ts for 3D creatures; scare-director.ts for pure event scheduling logic; audio.ts for Web Audio).
-- src/ui: the heads-up display built with plain DOM and CSS (loader.ts, loader.css, sprites.ts, haunt-ui.ts, haunt-ui.css).
-- src/main.ts: entry point, camera request, loader, vision loading, first tap, render loop.
-- tests/haunt: unit and property tests for src/haunt pure logic (grade-math.test.ts, space.test.ts, scare-director.test.ts).
-- .kiro/specs/<feature>/: requirements.md, design.md and tasks.md.
-- File names are kebab-case. Use named exports only. Keep functions under 40 lines. Comments explain why, not what.
+```
+index.html            app shell and all UI (HTML/CSS over the canvas)
+src/main.js           screens and the flow between them (intro, lens, freeze, room, shared room)
+src/core/             pure logic with property-based tests (palette, grid, codec, rng, motion, sigil)
+src/play/             player input: the gold ink trail and hand tracking (MediaPipe)
+src/art/              pixel textures and creature rigs, painted in code from the palette
+src/fx/               the haunted lens (one GLSL pass over the camera)
+src/scene/            three.js scenes: intro, frozen room, rift, creatures, camera moves
+src/audio/            Web Audio synth: sound effects and the music loop
+src/depth.js          depth model loader and the fallback depth guess
+src/sample-room.js    a built-in room for people with no camera
+scripts/              palette guard and other checks
+test/                 Vitest + fast-check property tests for src/core
+.kiro/                steering, specs, hooks and agents (never gitignored)
+```

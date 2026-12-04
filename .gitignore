@@ -1,12 +1,5 @@
 node_modules/
 dist/
-.claude/
-.DS_Store
 *.log
-.env
-.env.*
-assets/_candidates/
-assets/_review/
-docs/asset-log.md
-/out/
-/raw/
+.DS_Store
+# never ignore .kiro/ : the Kiroween rules need it in the repo

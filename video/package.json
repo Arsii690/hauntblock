@@ -1,8 +1,0 @@
-{
-  "name": "hauntblock-video",
-  "private": true,
-  "type": "module",
-  "devDependencies": {
-    "playwright": "1.65.2"
-  }
-}

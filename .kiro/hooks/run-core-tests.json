@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "run-core-tests-on-save",
+      "description": "When the agent saves a core module or a test, run the property-based tests so a broken codec or palette law is caught at once.",
+      "trigger": "PostFileSave",
+      "matcher": "(src[\\/]core|test)[\\/].*\\.js$",
+      "action": { "type": "command", "command": "npm test --silent" },
+      "timeout": 120
+    }
+  ]
+}

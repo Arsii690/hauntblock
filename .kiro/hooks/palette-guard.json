@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "palette-guard-on-save",
+      "description": "When any source, style or page file is saved, check that every hex colour in it is one of the 24 palette colours from the art direction steering. Off-palette colours fail the hook and are listed with file and line.",
+      "trigger": "PostFileSave",
+      "matcher": "(src[\\/].*\\.(js|css)|index\\.html)$",
+      "action": { "type": "command", "command": "npm run palette:check --silent" },
+      "timeout": 60
+    }
+  ]
+}

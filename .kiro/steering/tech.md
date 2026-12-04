@@ -4,13 +4,25 @@ inclusion: always
 
 # Tech
 
-TypeScript in strict mode, Vite, Three.js 0.187.0, Vitest and fast-check. Use exact versions. Allowed runtime dependencies: three 0.187.0 and @mediapipe/tasks-vision 1.3.0 only.
+- **Build:** Vite, plain ES modules (JavaScript with JSDoc types). No framework.
+- **3D:** three.js. Creature textures are painted in code on small canvases from the palette.
+  The look is smooth (see look.md); there are no block or pixel filters any more.
+- **Depth:** a small depth model (Depth Anything V2 small, ONNX) runs in the browser through
+  transformers.js, loaded from a CDN at freeze time. If it fails or takes too long, a rough
+  depth guess from the image is used so freeze always works.
+- **Hands:** MediaPipe Hand Landmarker (`@mediapipe/tasks-vision`), imported only when the player
+  turns on hands mode. It runs on the device; camera frames never leave it.
+- **Sound:** every sound and the music loop are synthesised live with the Web Audio API. No audio files.
+- **Tests:** Vitest + fast-check. Pure logic lives in `src/core/` and has property-based tests in `test/`.
 
-- Static site only. No paid APIs, no API keys. Vite base './'. Asset URLs are always built as `${import.meta.env.BASE_URL}haunt/...`.
-- Pure logic lives in src/haunt pure modules (grade-math.ts, scare-director.ts, space.ts). It must not import Three.js, touch the DOM, call Date.now or Math.random, or keep hidden global state. Pass time and random numbers in as arguments.
-- Every invariant in a design file gets a fast-check property test whose name starts with its property number, for example "HF1", "HF2", "HF3".
-- Units are metres for creature distances. Camera streams are native resolution (requested as ideal 1280x720 at 30 fps).
-- Camera access through navigator.mediaDevices.getUserMedia.
-- Rendering: do not create Three.js objects (vectors, matrices, geometries, materials, meshes) inside the per-frame loop; create them once and reuse them. Small plain objects returned by pure functions are fine. Cap the pixel ratio at 2.
-- Commands: npm test, npm run typecheck, npm run build. All three must pass before a task is marked done.
-- Never read or write .env files. Never add or upgrade dependencies unless the task says so.
+## Rules for code
+
+- `src/core/` is pure: no DOM, no three.js, no `Math.random`, no `Date.now`. Randomness comes from
+  `rng.js` with an explicit seed.
+- Every colour written as a hex string in `src/` must be one of the 24 palette colours.
+  `npm run palette:check` enforces this (a hook runs it on save).
+- Keep the GPU budget for a Samsung A32: one full-screen shader pass for the live filter,
+  instanced meshes for blocks, no real-time shadows, pixel ratio capped at 1.5.
+- Camera access needs HTTPS; `npm run dev` serves HTTPS with a self-signed certificate so phones on
+  the same Wi-Fi can test.
+- Never add `.kiro/` or anything inside it to `.gitignore`.

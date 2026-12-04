@@ -1,0 +1,12 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "tests-before-finishing",
+      "description": "When the agent ends a turn, run the whole test suite, so a red suite shows up before anyone calls the work done.",
+      "trigger": "Stop",
+      "action": { "type": "command", "command": "npm test --silent" },
+      "timeout": 180
+    }
+  ]
+}
