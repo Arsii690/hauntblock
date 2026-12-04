@@ -1,248 +1,220 @@
-// Hauntblock: Live photoreal horror film experience
-// Entry point: veil, camera request, tap prompt, render loop
+// Hauntify: Live pixelated Halloween block world
+// Entry point: camera request, loader, vision loading, tap to enter, render loop
 
 import { startGrade } from './haunt/grade';
 import { initAudio } from './haunt/audio';
-import { createUI, showCreditsSheet, captureCanvas } from './ui/haunt-ui';
+import * as synth from './haunt/synth';
+import { createUI, showCreditsSheet, requestCapture, checkCapture, handleCaptureBlob, setKillCount } from './ui/haunt-ui';
+import { showLoader } from './ui/loader';
+import { loadVision, updateVision, type VisionState, type VisionResult } from './haunt/vision';
 import { startCreatures } from './haunt/creatures';
-import { PROMPTS, nextPrompt } from './haunt/prompts';
+import { createFxCanvas } from './haunt/fx-canvas';
+import { canSpawn, nextSpawnTime } from './haunt/spawner';
 
 const app = document.getElementById('app')!;
 
-// Veil: shown while waiting for camera permission
-function showVeil() {
-  const veil = document.createElement('div');
-  veil.id = 'veil';
-  veil.innerHTML = `
-    <style>
-      #veil {
-        position: fixed;
-        inset: 0;
-        background: #0a080f;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 1000;
-        overflow: hidden;
-      }
-      
-      #veil::before,
-      #veil::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: radial-gradient(ellipse at 30% 50%, rgba(140, 120, 180, 0.08) 0%, transparent 50%),
-                    radial-gradient(ellipse at 70% 60%, rgba(100, 80, 140, 0.06) 0%, transparent 50%);
-        animation: fog 20s ease-in-out infinite;
-      }
-      
-      #veil::after {
-        animation: fogAlt 25s ease-in-out infinite;
-      }
-      
-      @keyframes fog {
-        0%, 100% {
-          transform: translate(0%, 0%) scale(1);
-        }
-        50% {
-          transform: translate(5%, -3%) scale(1.1);
-        }
-      }
-      
-      @keyframes fogAlt {
-        0%, 100% {
-          transform: translate(0%, 0%) scale(1);
-        }
-        50% {
-          transform: translate(-3%, 4%) scale(1.08);
-        }
-      }
-      
-      #veil-text {
-        position: relative;
-        z-index: 1;
-        font-family: ui-serif, Georgia, serif;
-        font-size: 18px;
-        color: #e9e2d0;
-        opacity: 0.7;
-        text-align: center;
-        animation: flicker 2s steps(5, end) infinite;
-      }
-      
-      @keyframes flicker {
-        0%, 100% { opacity: 0.7; }
-        25% { opacity: 0.5; }
-        50% { opacity: 0.4; }
-        75% { opacity: 0.6; }
-      }
-    </style>
-    <div id="veil-text">Something is waking up.</div>
-  `;
-  app.appendChild(veil);
-  return veil;
-}
-
-// Tap prompt: shown after camera permission is granted
-function showTapPrompt(): HTMLElement {
-  const tapPrompt = document.createElement('div');
-  tapPrompt.id = 'tap-prompt';
-  tapPrompt.innerHTML = `
-    <style>
-      #tap-prompt {
-        position: fixed;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 100;
-        background: rgba(10, 8, 15, 0.3);
-        cursor: pointer;
-      }
-      
-      #tap-prompt-text {
-        font-family: ui-serif, Georgia, serif;
-        font-size: 22px;
-        color: #e9e2d0;
-        opacity: 0.9;
-        text-align: center;
-        animation: pulse 1.5s ease-in-out infinite;
-      }
-      
-      @keyframes pulse {
-        0%, 100% { transform: scale(1); opacity: 0.9; }
-        50% { transform: scale(1.05); opacity: 1; }
-      }
-    </style>
-    <div id="tap-prompt-text">Tap to let them in</div>
-  `;
-  app.appendChild(tapPrompt);
-  return tapPrompt;
-}
-
-// Error display
-function showError(message: string) {
-  const veilText = document.getElementById('veil-text');
-  if (veilText) {
-    veilText.textContent = message;
-    veilText.style.animation = 'none';
-  }
-}
-
 // Main initialization
 async function init() {
-  const veil = showVeil();
-  
-  // Request camera
-  let stream: MediaStream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
+  // Show loader immediately
+  const loader = showLoader();
+
+  // Request camera and load vision in parallel
+  let stream: MediaStream | null = null;
+  let visionState: VisionState | null = null;
+  let visionResult: VisionResult | null = null;
+  let visionTimeout = false;
+
+  const startTime = performance.now();
+
+  const cameraPromise = navigator.mediaDevices
+    .getUserMedia({
       video: {
         facingMode: 'environment',
         width: { ideal: 1280 },
         height: { ideal: 720 },
         frameRate: { ideal: 30 },
       },
+      audio: false,
+    })
+    .then((s) => {
+      stream = s;
+    })
+    .catch((error) => {
+      console.error('Camera error:', error);
+      loader.setDenied();
     });
-  } catch (error) {
-    showError('The dark needs your camera. Allow it and reload.');
+
+  const visionPromise = loadVision((p) => {
+    loader.setProgress(p);
+  })
+    .then((v) => {
+      visionResult = v;
+      visionState = v.state;
+    })
+    .catch((error) => {
+      console.error('Vision loading error:', error);
+      visionResult = {
+        state: {
+          detector: null,
+          lastDetectorTime: -Infinity,
+          detections: [],
+        },
+        detectorDelegate: null,
+      };
+      visionState = visionResult.state;
+    });
+
+  const timeoutPromise = new Promise<void>((resolve) => {
+    setTimeout(() => {
+      visionTimeout = true;
+      resolve();
+    }, 12000);
+  });
+
+  await Promise.race([Promise.all([cameraPromise, visionPromise]), timeoutPromise]);
+
+  // If 12s passed, show ready, but keep waiting for vision in background
+  const elapsed = performance.now() - startTime;
+  if (elapsed >= 12000) {
+    loader.setReady();
+  } else if (visionState) {
+    loader.setReady();
+  }
+
+  // V1: If timeout happened but vision still loading, keep waiting for it
+  if (visionTimeout && !visionState) {
+    // Continue loading vision in the background
+    visionPromise.finally(() => {
+      // Vision completed after timeout - it's now available
+      if (visionState && visionState.detector) {
+        // Vision is now on
+      }
+    });
+  }
+
+  if (!visionState) {
+    visionState = {
+      detector: null,
+      lastDetectorTime: -Infinity,
+      detections: [],
+    };
+    visionResult = {
+      state: visionState,
+      detectorDelegate: null,
+    };
+  }
+
+  if (!stream) {
+    // Camera denied, loader already shows the message
     return;
   }
-  
-  // Remove veil
-  veil.remove();
-  
+
+  // TypeScript guard: stream is MediaStream here
+  const mediaStream: MediaStream = stream;
+
   // Start the grade (enable preserveDrawingBuffer for capture)
-  const grade = startGrade(stream, app);
-  
+  const grade = startGrade(mediaStream, app);
+
+  // Detect front camera for mirroring
+  const videoTrack = mediaStream.getVideoTracks()[0];
+  const settings = videoTrack.getSettings();
+  let isFrontCamera = settings.facingMode === 'user';
+
+  // Create FX canvas (will pass onSpawnCreature after first tap)
+  let fxCanvas = createFxCanvas(
+    app.clientWidth,
+    app.clientHeight,
+    grade.creatureScene,
+    grade.perspectiveCamera,
+    grade.video,
+    null,
+    undefined
+  );
+  grade.setFxTexture(fxCanvas.texture);
+
   // Get the canvas element for capture
   const canvas = app.querySelector('canvas') as HTMLCanvasElement;
-  
-  // Get the Three.js scene and camera from grade for creatures
-  // We need to expose these from grade.ts, but for now we'll start render loop first
-  
-  // Start render loop
-  let animationId: number;
-  let creatures: ReturnType<typeof startCreatures> | null = null;
-  
-  const renderLoop = () => {
-    const now = performance.now();
-    grade.render(now);
-    
-    // Update creatures if initialized
-    if (creatures && audio) {
-      creatures.update(now, audio);
-    }
-    
-    animationId = requestAnimationFrame(renderLoop);
-  };
-  renderLoop();
-  
-  // Show tap prompt
-  const tapPrompt = showTapPrompt();
-  
+
   // Audio engine (created on first tap)
   let audio: ReturnType<typeof initAudio> | null = null;
-  
+
+  // Creatures controller (created on first tap)
+  let creatures: ReturnType<typeof startCreatures> | null = null;
+
+  // S1: Portal spawner state
+  let nextPortalSpawnTime = 0;
+
   // Current camera facing mode
   let currentFacingMode: 'environment' | 'user' = 'environment';
-  
+
   // UI controls (created after first tap)
   let ui: ReturnType<typeof createUI> | null = null;
-  
-  // Creatures (started after first tap)
-  let creaturesInitialized = false;
-  
-  // Decart integration
-  let decart: any = null;
-  let currentPromptIndex = 0;
-  let promptAutoAdvanceTimer: number | null = null;
-  
+
+  // Scare value for the shader
+  let scareValue = 0;
+
   // Wait for first tap
   let tapped = false;
   const handleFirstTap = async () => {
     if (tapped) return;
     tapped = true;
-    
-    tapPrompt.remove();
-    
-    // Initialize audio
+
+    // Hide loader
+    loader.hide();
+
+    // Initialize audio and synth
     audio = initAudio();
-    
+    synth.unlockAudio();
+    synth.startMusic();
+    synth.startHum();
+
     // Start creatures
-    if (!creaturesInitialized) {
-      creatures = startCreatures(grade.creatureScene, grade.perspectiveCamera, (value) => {
+    creatures = startCreatures(
+      grade.creatureScene,
+      grade.perspectiveCamera,
+      (value) => {
+        scareValue = value;
         grade.setScare(value);
-      });
-      creaturesInitialized = true;
-    }
-    
+      },
+      (count) => {
+        setKillCount(count);
+      }
+    );
+
+    // Recreate FX canvas with onSpawnCreature callback
+    fxCanvas.cleanup();
+    fxCanvas = createFxCanvas(
+      app.clientWidth,
+      app.clientHeight,
+      grade.creatureScene,
+      grade.perspectiveCamera,
+      grade.video,
+      audio,
+      (portalWorldPos) => {
+        if (creatures) {
+          creatures.spawnCreature(portalWorldPos);
+        }
+      }
+    );
+    grade.setFxTexture(fxCanvas.texture);
+
+    // S1: Initialize portal spawner
+    nextPortalSpawnTime = performance.now() + 1000;
+
     // Create UI
     ui = createUI(
       app,
       // onCapture
       async () => {
-        if (!canvas) return;
-        
-        // Play shutter sound
-        if (audio) {
-          audio.playShutter();
-        }
-        
-        // Capture on next frame to avoid timing issues
-        requestAnimationFrame(async () => {
-          await captureCanvas(canvas);
+        requestCapture((blob) => {
+          handleCaptureBlob(blob, audio);
         });
       },
       // onFlip
       async () => {
         // Toggle facing mode
         currentFacingMode = currentFacingMode === 'environment' ? 'user' : 'environment';
-        
-        // If Decart is active, use its flipCamera method
-        if (decart) {
-          await decart.flipCamera(currentFacingMode);
-        }
-        
+
         // Request new stream with new facing mode
         try {
           const newStream = await navigator.mediaDevices.getUserMedia({
@@ -253,230 +225,151 @@ async function init() {
               frameRate: { ideal: 30 },
             },
           });
-          
+
           // Stop old stream
-          stream.getTracks().forEach((track) => track.stop());
-          stream = newStream;
-          
+          mediaStream.getTracks().forEach((track) => track.stop());
+
           // Restart grade with new stream
           grade.cleanup();
           const newGrade = startGrade(newStream, app);
           Object.assign(grade, newGrade);
-          
-          // Reconnect Decart if it was active
-          if (decart) {
-            decart.disconnect();
-            const { startDecart } = await import('./haunt/decart');
-            decart = startDecart(
-              newStream,
-              (remoteStream) => {
-                grade.setRemoteStream(remoteStream);
-              },
-              (status) => {
-                if (ui) {
-                  const statusMap: Record<string, string> = {
-                    connecting: 'SUMMONING',
-                    connected: 'POSSESSED',
-                    generating: 'POSSESSED',
-                    reconnecting: 'SUMMONING',
-                    disconnected: 'LOCAL',
-                  };
-                  const displayStatus = statusMap[status] || 'LOCAL';
-                  const showDot = status === 'connected' || status === 'generating';
-                  ui.setStatus(displayStatus, showDot);
-                  
-                  // Update haunting chip visibility
-                  if (status === 'connected' || status === 'generating') {
-                    ui.setHauntingName(PROMPTS[currentPromptIndex].name);
-                    startAutoAdvance();
-                  } else {
-                    ui.setHauntingName('Local veil');
-                    stopAutoAdvance();
-                  }
-                }
-              },
-              (message) => {
-                console.error('Decart error:', message);
-                if (ui) {
-                  ui.setStatus('LOCAL', false);
-                  ui.setHauntingName('Local veil');
-                  stopAutoAdvance();
-                }
-              }
-            );
-          }
+
+          isFrontCamera = currentFacingMode === 'user';
         } catch (err) {
           console.error('Failed to flip camera:', err);
         }
-      },
-      // onHauntingChipTap
-      () => {
-        currentPromptIndex = nextPrompt(currentPromptIndex);
-        if (ui) {
-          ui.setHauntingName(PROMPTS[currentPromptIndex].name);
-        }
-        if (decart) {
-          decart.setPrompt(PROMPTS[currentPromptIndex].text);
-        }
-        // Reset auto-advance timer
-        stopAutoAdvance();
-        startAutoAdvance();
       },
       // onMuteToggle
       () => {
         if (audio) {
           audio.toggleMute();
         }
+        const nowMuted = localStorage.getItem('hauntblock.muted') === 'true';
+        synth.setMuted(nowMuted);
       },
       // onCredits
       () => {
         showCreditsSheet();
       }
     );
-    
-    // Start Decart connection (dynamic import)
-    try {
-      const { startDecart } = await import('./haunt/decart');
-      decart = startDecart(
-        stream,
-        (remoteStream) => {
-          grade.setRemoteStream(remoteStream);
-        },
-        (status) => {
-          if (ui) {
-            const statusMap: Record<string, string> = {
-              connecting: 'SUMMONING',
-              connected: 'POSSESSED',
-              generating: 'POSSESSED',
-              reconnecting: 'SUMMONING',
-              disconnected: 'LOCAL',
-            };
-            const displayStatus = statusMap[status] || 'LOCAL';
-            const showDot = status === 'connected' || status === 'generating';
-            ui.setStatus(displayStatus, showDot);
-            
-            // Update haunting chip and start auto-advance when POSSESSED
-            if (status === 'connected' || status === 'generating') {
-              ui.setHauntingName(PROMPTS[currentPromptIndex].name);
-              startAutoAdvance();
+
+    // Add tap handler to canvas for creature interaction (S3)
+    canvas.addEventListener('pointerup', (e) => {
+      if (!creatures) return;
+      
+      // Convert to normalized device coordinates
+      const rect = canvas.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      const y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      
+      creatures.handleTap(x, y, grade.perspectiveCamera);
+      
+      // S3: Taps on empty space do nothing (no more wall portals)
+    });
+
+    // Start render loop after first tap
+    let animationId: number;
+    let lastFrameTime = performance.now();
+    let frameCount = 0;
+    let fps = 0;
+    let lastPoseMs = 0;
+    let lastDetectorMs = 0;
+
+    const renderLoop = () => {
+      const now = performance.now();
+      
+      // Update FPS
+      frameCount++;
+      if (now - lastFrameTime >= 1000) {
+        fps = Math.round((frameCount * 1000) / (now - lastFrameTime));
+        frameCount = 0;
+        lastFrameTime = now;
+      }
+
+      // Update vision (W2)
+      if (visionState && grade.video) {
+        const beforePose = performance.now();
+        const oldDetectorTime = visionState.lastDetectorTime;
+        
+        visionState = updateVision(visionState, grade.video, now);
+        
+        // Track which one ran
+        if (visionState.lastDetectorTime > oldDetectorTime) {
+          lastDetectorMs = performance.now() - beforePose;
+        }
+
+        // Update FX canvas (W3, W4)
+        fxCanvas.update(
+          now,
+          visionState.detections,
+          grade.video.videoWidth,
+          grade.video.videoHeight,
+          isFrontCamera
+        );
+      }
+      
+      // Update creatures
+      if (creatures) {
+        creatures.update(now);
+
+        // S1: Auto spawn portals every 1.0 s
+        if (now >= nextPortalSpawnTime) {
+          const alive = creatures.getAliveCount();
+          if (canSpawn(alive)) {
+            const openPortals = fxCanvas.getOpenPortals();
+            const creaturePositions = creatures.getCreatureScreenPositions();
+            const taken = [...openPortals, ...creaturePositions];
+
+            const spawned = fxCanvas.autoSpawnPortal(taken);
+            if (spawned) {
+              nextPortalSpawnTime = now + 1000;
             } else {
-              ui.setHauntingName('Local veil');
-              stopAutoAdvance();
-              
-              // Show reconnect prompt after session timeout or disconnect
-              if (status === 'disconnected') {
-                ui.showReconnectPrompt(async () => {
-                  if (!ui) return;
-                  ui.hideReconnectPrompt();
-                  // Reconnect
-                  if (decart) {
-                    decart.disconnect();
-                  }
-                  const { startDecart: reconnectDecart } = await import('./haunt/decart');
-                  decart = reconnectDecart(
-                    stream,
-                    (remoteStream) => {
-                      grade.setRemoteStream(remoteStream);
-                    },
-                    (status) => {
-                      if (ui) {
-                        const statusMap: Record<string, string> = {
-                          connecting: 'SUMMONING',
-                          connected: 'POSSESSED',
-                          generating: 'POSSESSED',
-                          reconnecting: 'SUMMONING',
-                          disconnected: 'LOCAL',
-                        };
-                        const displayStatus = statusMap[status] || 'LOCAL';
-                        const showDot = status === 'connected' || status === 'generating';
-                        ui.setStatus(displayStatus, showDot);
-                        
-                        if (status === 'connected' || status === 'generating') {
-                          ui.setHauntingName(PROMPTS[currentPromptIndex].name);
-                          startAutoAdvance();
-                        } else {
-                          ui.setHauntingName('Local veil');
-                          stopAutoAdvance();
-                        }
-                      }
-                    },
-                    (message) => {
-                      console.error('Decart error:', message);
-                      if (ui) {
-                        ui.setStatus('LOCAL', false);
-                        ui.setHauntingName('Local veil');
-                        stopAutoAdvance();
-                      }
-                    }
-                  );
-                });
-              }
+              // Retry in 100ms if couldn't find a valid position
+              nextPortalSpawnTime = now + 100;
             }
-          }
-        },
-        (message) => {
-          console.error('Decart error:', message);
-          if (ui) {
-            ui.setStatus('LOCAL', false);
-            ui.setHauntingName('Local veil');
-            stopAutoAdvance();
+          } else {
+            // Wait until a creature dies
+            nextPortalSpawnTime = now + 100;
           }
         }
-      );
-    } catch (err) {
-      console.error('Failed to load Decart:', err);
-      // Fall back to LOCAL mode silently
-      if (ui) {
-        ui.setStatus('LOCAL', false);
-        ui.setHauntingName('Local veil');
       }
-    }
+      
+      // Q1: Decay scare value over 450ms
+      if (scareValue > 0) {
+        scareValue = Math.max(0, scareValue - 0.016 / 0.45);
+        grade.setScare(scareValue);
+      }
+      
+      // Render
+      grade.render(now);
+
+      // Check for capture request (iPhone fix)
+      checkCapture(grade.renderer);
+
+      // Update debug overlay if present
+      if (ui && ui.updateDebug) {
+        ui.updateDebug({
+          fps,
+          visionStatus: visionState && visionState.detector ? 'on' : 'off',
+          poseMs: lastPoseMs,
+          detectorMs: lastDetectorMs,
+          detectorDelegate: visionResult?.detectorDelegate ? `detector: ${visionResult.detectorDelegate}` : 'detector: -',
+          handsDelegate: 'hands: -',
+          lastError: '',
+          events: [],
+        });
+      }
+
+      animationId = requestAnimationFrame(renderLoop);
+    };
+    renderLoop();
   };
-  
-  // Auto-advance prompts every 25 seconds while POSSESSED
-  function startAutoAdvance() {
-    stopAutoAdvance();
-    promptAutoAdvanceTimer = window.setInterval(() => {
-      currentPromptIndex = nextPrompt(currentPromptIndex);
-      if (ui) {
-        ui.setHauntingName(PROMPTS[currentPromptIndex].name);
-      }
-      if (decart) {
-        decart.setPrompt(PROMPTS[currentPromptIndex].text);
-      }
-    }, 25000);
+
+  // Listen for clicks on the loader
+  const loaderElement = document.getElementById('haunt-loader');
+  if (loaderElement) {
+    loaderElement.addEventListener('click', handleFirstTap);
   }
-  
-  function stopAutoAdvance() {
-    if (promptAutoAdvanceTimer) {
-      clearInterval(promptAutoAdvanceTimer);
-      promptAutoAdvanceTimer = null;
-    }
-  }
-  
-  // Handle taps on canvas for creature banishing
-  const handleCanvasTap = (event: MouseEvent | TouchEvent) => {
-    if (!creatures || !tapped || !audio) return;
-    
-    let x: number, y: number;
-    if (event instanceof MouseEvent) {
-      x = event.clientX;
-      y = event.clientY;
-    } else {
-      const touch = event.touches[0] || event.changedTouches[0];
-      x = touch.clientX;
-      y = touch.clientY;
-    }
-    
-    creatures.handleTap(x, y, grade.perspectiveCamera, audio);
-  };
-  
-  tapPrompt.addEventListener('click', handleFirstTap);
-  app.addEventListener('click', handleFirstTap);
-  
-  // Add canvas tap handlers (after first tap these will work)
-  canvas.addEventListener('click', handleCanvasTap);
-  canvas.addEventListener('touchend', handleCanvasTap);
 }
 
 // Start on load

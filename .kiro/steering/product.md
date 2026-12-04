@@ -4,10 +4,7 @@ inclusion: always
 
 # Product
 
-Hauntblock turns the phone or laptop camera into a live, photoreal horror film. Real people and objects are rewritten in real time into their haunted versions, and original photoreal creatures stalk the room, run at the camera and jumpscare, with sound for everything.
+Hauntify turns the phone camera into a live, pixelated Halloween block world. The whole camera view is redrawn as tiny 5 point pixels with thin dark grid lines, portals open across the room every second and ghosts, bats, mini skeletons, vampires and pumpkin imps come out; you banish them by tapping or pointing your hand at them, and a counter keeps score, lights become flickering jack o lanterns, everyday objects become spooky block versions, original block built creatures stalk, peek and rush the camera, and walls can be smashed open to reveal glowing portals. Spooky fun, never gory. Free, no accounts, no servers, nothing stored. Respect reduced motion.
 
-The app opens straight into the experience with no menu. The first frame appears in under one second. Five haunting styles (The Rot, Bone Court, The Taken, Hallows, The Drowned) transform the camera feed via Decart's realtime AI model. When the AI is unavailable or the user has no API key, a local cinematic horror grade runs instead.
-
-- Never claim depth scanning, health or learning benefits, that it works in every room, or that it is the first of its kind.
-- Privacy: no accounts, no servers, no analytics, nothing uploaded. Camera images are never saved. The Decart API key is supplied by the user or deployment environment (GitHub secret for the hosted version).
-- Comfort: no flashing more than three times per second. Respect reduced motion (no screen shake, no lunge zoom, no flashes; creatures still appear).
+Music box, drone and synth effects: our teammate's HauntBlock build.
+Gloomling emerge and float animation: our teammate's HauntBlock build.

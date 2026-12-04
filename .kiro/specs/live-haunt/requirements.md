@@ -1,3 +1,5 @@
+Superseded by .kiro/specs/hauntify (the owner's direction on 4 Dec 2026, evening).
+
 # Live Haunt: Requirements
 
 Hauntblock turns the phone or laptop camera into a live, photoreal horror film. Real people and objects are rewritten in real time into their haunted versions, and original photoreal creatures stalk the room, run at the camera and jumpscare, with sound for everything.

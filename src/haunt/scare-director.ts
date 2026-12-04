@@ -1,4 +1,4 @@
-export type CreatureId = 'wraith' | 'crawler' | 'skeleton-king' | 'scarecrow' | 'stitched';
+export type CreatureId = 'gloomling' | 'cubeGhost' | 'lanternMoth' | 'cryptGuardian';
 
 export type EventType = 'STALK' | 'RUSH' | 'PEEK';
 
@@ -19,10 +19,10 @@ export interface DirectorState {
   eventHistory: EventType[]; // Track last few event types for RUSH enforcement
 }
 
-const CREATURES: CreatureId[] = ['wraith', 'crawler', 'skeleton-king', 'scarecrow', 'stitched'];
-const MIN_GAP_MS = 7000;
-const MAX_GAP_MS = 16000;
-const GRACE_MS = 5000;
+const CREATURES: CreatureId[] = ['gloomling', 'cubeGhost', 'lanternMoth', 'cryptGuardian'];
+const MIN_GAP_MS = 8000;
+const MAX_GAP_MS = 15000;
+const GRACE_MS = 4000;
 
 export function initialState(nowMs: number): DirectorState {
   return {
@@ -62,7 +62,7 @@ export function update(
       type = 'RUSH';
     } else {
       const r = random();
-      if (r < 0.4) {
+      if (r < 0.35) {
         type = 'STALK';
       } else if (r < 0.65) {
         type = 'PEEK';
@@ -73,8 +73,16 @@ export function update(
 
     // Choose a creature (never the same as lastCreature)
     let creature: CreatureId;
+    let attempts = 0;
     do {
       creature = CREATURES[Math.floor(random() * CREATURES.length)];
+      attempts++;
+      // Safety: if we've tried 10 times, force a different creature
+      if (attempts >= 10 && creature === state.lastCreature && CREATURES.length > 1) {
+        const lastIndex = CREATURES.indexOf(state.lastCreature);
+        creature = CREATURES[(lastIndex + 1) % CREATURES.length];
+        break;
+      }
     } while (creature === state.lastCreature && CREATURES.length > 1);
 
     // Set position and duration based on type
@@ -83,16 +91,16 @@ export function update(
     let rushDuration: number | undefined;
 
     if (type === 'STALK') {
-      x = -3 + random() * 6; // -3 to 3
-      duration = 2000 + random() * 2000; // 2 to 4 seconds
+      x = -2.5 + random() * 5; // -2.5 to 2.5
+      duration = 3000;
     } else if (type === 'RUSH') {
       x = -0.8 + random() * 1.6; // -0.8 to 0.8
-      rushDuration = 1400 + random() * 800; // 1.4 to 2.2 seconds
-      duration = rushDuration + 120 + 700; // rushDuration + lunge + decay
+      rushDuration = 1600 + random() * 600; // 1.6 to 2.2 seconds
+      duration = rushDuration + 120 + 600; // rushDuration + lunge + decay
     } else {
       // PEEK
-      x = random() < 0.5 ? -3 : 3;
-      duration = 800;
+      x = random() < 0.5 ? -2.6 : 2.6;
+      duration = 1000;
     }
 
     const newEvent: ScareEvent = {

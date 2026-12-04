@@ -3,7 +3,7 @@ import * as fc from 'fast-check';
 import { initialState, update, rushDistance } from '../../src/haunt/scare-director';
 
 describe('Scare director', () => {
-  test('LH5.1: gaps always inside 7 to 16 s after grace', () => {
+  test('LH5.1: gaps always inside 8 to 15 s after grace', () => {
     fc.assert(
       fc.property(fc.array(fc.float({ min: 0, max: 1 }), { minLength: 50, maxLength: 50 }), (randoms) => {
         let state = initialState(0);
@@ -22,15 +22,15 @@ describe('Scare director', () => {
             const newEvent = state.events[state.events.length - 1];
             
             if (isFirstEvent) {
-              // First event must start at or after grace period
-              if (newEvent.startTime < state.graceEndTime - 100) {
+              // First event must start at or after grace period (4s)
+              if (newEvent.startTime < 4000 - 100) {
                 return false;
               }
               isFirstEvent = false;
             } else if (lastEventEnd !== null) {
               const gap = newEvent.startTime - lastEventEnd;
-              // Allow 100ms tolerance for simulation step size
-              if (gap < 7000 - 100 || gap > 16000 + 100) {
+              // Gaps between 8 and 15 seconds
+              if (gap < 8000 - 100 || gap > 15000 + 100) {
                 return false;
               }
             }
@@ -149,7 +149,7 @@ describe('Scare director', () => {
 
   test('LH5.5: rush distance is monotonic decreasing and ends at or below 0.6 m', () => {
     fc.assert(
-      fc.property(fc.float({ min: Math.fround(1.4), max: Math.fround(2.2), noNaN: true }), (T) => {
+      fc.property(fc.float({ min: Math.fround(1.6), max: Math.fround(2.2), noNaN: true }), (T) => {
         // Check starting distance
         const startDist = rushDistance(0, T);
         if (Math.abs(startDist - 10) > 0.1) {

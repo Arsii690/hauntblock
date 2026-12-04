@@ -1,21 +1,28 @@
-// Hauntblock UI: DOM controls and interactions
-// Minimal, cinematic, bone white on transparent
+// Hauntify UI: Block game pixel perfect interface
+// Pixel icons, block buttons, hint, credits, debug overlay
 
 import './haunt-ui.css';
 
 export interface UIControls {
-  setStatus: (status: string, dot: boolean) => void;
-  setHauntingName: (name: string) => void;
-  showReconnectPrompt: (onTap: () => void) => void;
-  hideReconnectPrompt: () => void;
+  updateDebug?: (data: DebugData) => void;
   cleanup: () => void;
+}
+
+export interface DebugData {
+  fps: number;
+  visionStatus: string;
+  poseMs: number;
+  detectorMs: number;
+  detectorDelegate: string;
+  handsDelegate: string;
+  lastError: string;
+  events: string[];
 }
 
 export function createUI(
   container: HTMLElement,
   onCapture: () => void,
   onFlip: () => void,
-  onHauntingChipTap: () => void,
   onMuteToggle: () => void,
   onCredits: () => void
 ): UIControls {
@@ -24,36 +31,44 @@ export function createUI(
   uiRoot.className = 'haunt-ui';
   container.appendChild(uiRoot);
 
+  // S4: Kill counter (top centre)
+  const killCounter = document.createElement('div');
+  killCounter.className = 'kill-counter';
+  
+  const killIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  killIcon.setAttribute('viewBox', '0 0 10 10');
+  killIcon.setAttribute('width', '10');
+  killIcon.setAttribute('height', '10');
+  killIcon.setAttribute('shape-rendering', 'crispEdges');
+  killIcon.innerHTML = `
+    <rect x="2" y="2" width="6" height="6" fill="#ffd9a0"/>
+    <rect x="1" y="3" width="1" height="3" fill="#ffd9a0"/>
+    <rect x="8" y="3" width="1" height="3" fill="#ffd9a0"/>
+    <rect x="2" y="8" width="6" height="1" fill="#ffd9a0"/>
+  `;
+  
+  const killCount = document.createElement('span');
+  killCount.className = 'kill-count';
+  killCount.textContent = '0';
+  
+  const killLabel = document.createElement('div');
+  killLabel.className = 'kill-label';
+  killLabel.textContent = 'BANISHED';
+  
+  killCounter.appendChild(killIcon);
+  killCounter.appendChild(killCount);
+  killCounter.appendChild(killLabel);
+  uiRoot.appendChild(killCounter);
+
   // Wordmark
   const wordmark = document.createElement('div');
   wordmark.className = 'wordmark';
-  wordmark.textContent = 'HAUNTBLOCK';
+  wordmark.textContent = 'HAUNTIFY';
   uiRoot.appendChild(wordmark);
 
-  // Status pill
-  const statusPill = document.createElement('div');
-  statusPill.className = 'status-pill';
-  
-  const statusText = document.createElement('span');
-  statusText.textContent = 'LOCAL';
-  
-  const statusDot = document.createElement('div');
-  statusDot.className = 'status-dot';
-  
-  statusPill.appendChild(statusText);
-  statusPill.appendChild(statusDot);
-  uiRoot.appendChild(statusPill);
-
-  // Mute button
+  // Mute button (pixel speaker icon)
   const muteBtn = document.createElement('button');
   muteBtn.className = 'mute-btn';
-  muteBtn.innerHTML = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-      <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-    </svg>
-  `;
   muteBtn.setAttribute('aria-label', 'Toggle mute');
   muteBtn.addEventListener('click', onMuteToggle);
   uiRoot.appendChild(muteBtn);
@@ -62,18 +77,30 @@ export function createUI(
   const updateMuteIcon = (muted: boolean) => {
     if (muted) {
       muteBtn.innerHTML = `
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-          <line x1="23" y1="9" x2="17" y2="15"></line>
-          <line x1="17" y1="9" x2="23" y2="15"></line>
+        <svg viewBox="0 0 10 10" width="30" height="30" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
+          <rect x="1" y="3" width="1" height="4" fill="#ffd9a0"/>
+          <rect x="2" y="2" width="1" height="6" fill="#ffd9a0"/>
+          <rect x="3" y="3" width="1" height="4" fill="#ffd9a0"/>
+          <rect x="5" y="2" width="1" height="1" fill="#ff7a1a"/>
+          <rect x="6" y="3" width="1" height="1" fill="#ff7a1a"/>
+          <rect x="7" y="4" width="1" height="2" fill="#ff7a1a"/>
+          <rect x="6" y="6" width="1" height="1" fill="#ff7a1a"/>
+          <rect x="5" y="7" width="1" height="1" fill="#ff7a1a"/>
+          <line x1="4" y1="2" x2="8" y2="8" stroke="#ff7a1a" stroke-width="1"/>
+          <line x1="8" y1="2" x2="4" y2="8" stroke="#ff7a1a" stroke-width="1"/>
         </svg>
       `;
     } else {
       muteBtn.innerHTML = `
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        <svg viewBox="0 0 10 10" width="30" height="30" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
+          <rect x="1" y="3" width="1" height="4" fill="#ffd9a0"/>
+          <rect x="2" y="2" width="1" height="6" fill="#ffd9a0"/>
+          <rect x="3" y="3" width="1" height="4" fill="#ffd9a0"/>
+          <rect x="5" y="2" width="1" height="1" fill="#ff7a1a"/>
+          <rect x="6" y="3" width="1" height="1" fill="#ff7a1a"/>
+          <rect x="7" y="4" width="1" height="2" fill="#ff7a1a"/>
+          <rect x="6" y="6" width="1" height="1" fill="#ff7a1a"/>
+          <rect x="5" y="7" width="1" height="1" fill="#ff7a1a"/>
         </svg>
       `;
     }
@@ -91,29 +118,35 @@ export function createUI(
     updateMuteIcon(nowMuted);
   };
 
-  // Capture button
+  // Capture button (pixel camera icon)
   const captureBtn = document.createElement('button');
   captureBtn.className = 'capture-btn';
+  captureBtn.innerHTML = `
+    <svg viewBox="0 0 10 10" width="30" height="30" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
+      <rect x="2" y="2" width="6" height="5" fill="#ffd9a0"/>
+      <rect x="1" y="3" width="1" height="3" fill="#ffd9a0"/>
+      <rect x="8" y="3" width="1" height="3" fill="#ffd9a0"/>
+      <rect x="3" y="1" width="2" height="1" fill="#ffd9a0"/>
+      <rect x="4" y="4" width="2" height="2" fill="#ff7a1a"/>
+    </svg>
+  `;
   captureBtn.setAttribute('aria-label', 'Capture');
   captureBtn.addEventListener('click', onCapture);
   uiRoot.appendChild(captureBtn);
 
-  // Haunting chip
-  const hauntingChip = document.createElement('div');
-  hauntingChip.className = 'haunting-chip';
-  hauntingChip.textContent = 'Local veil';
-  hauntingChip.addEventListener('click', onHauntingChipTap);
-  uiRoot.appendChild(hauntingChip);
-
-  // Flip button (hidden by default, shown if multiple cameras exist)
+  // Flip button (pixel flip arrows)
   const flipBtn = document.createElement('button');
   flipBtn.className = 'flip-btn hidden';
   flipBtn.innerHTML = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M21 2v6h-6"></path>
-      <path d="M3 12a9 9 0 0 1 15-6.7L21 8"></path>
-      <path d="M3 22v-6h6"></path>
-      <path d="M21 12a9 9 0 0 1-15 6.7L3 16"></path>
+    <svg viewBox="0 0 10 10" width="30" height="30" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
+      <rect x="2" y="2" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="3" y="1" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="4" y="2" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="3" y="2" width="1" height="3" fill="#ff7a1a"/>
+      <rect x="7" y="7" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="6" y="8" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="5" y="7" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="6" y="5" width="1" height="3" fill="#ff7a1a"/>
     </svg>
   `;
   flipBtn.setAttribute('aria-label', 'Flip camera');
@@ -128,70 +161,58 @@ export function createUI(
     }
   });
 
-  // Credits link
-  const creditsLink = document.createElement('a');
-  creditsLink.className = 'credits-link';
-  creditsLink.textContent = 'Credits';
-  creditsLink.href = '#';
-  creditsLink.addEventListener('click', (e) => {
-    e.preventDefault();
-    onCredits();
-  });
-  uiRoot.appendChild(creditsLink);
+  // Credits button
+  const creditsBtn = document.createElement('button');
+  creditsBtn.className = 'credits-btn';
+  creditsBtn.textContent = 'CREDITS';
+  creditsBtn.setAttribute('aria-label', 'Credits');
+  creditsBtn.addEventListener('click', onCredits);
+  uiRoot.appendChild(creditsBtn);
 
-  // Reconnect prompt (initially not in DOM)
-  let reconnectPrompt: HTMLElement | null = null;
+  // Hint (shows 3s after entering, fades out after 4s)
+  const hint = document.createElement('div');
+  hint.className = 'hint';
+  hint.textContent = 'TAP THEM TO BANISH THEM';
+  uiRoot.appendChild(hint);
 
-  // Set status
-  const setStatus = (status: string, dot: boolean) => {
-    statusText.textContent = status;
-    
-    if (dot) {
-      statusDot.classList.add('active');
-      if (status === 'POSSESSED') {
-        statusDot.classList.add('pulse');
-      } else {
-        statusDot.classList.remove('pulse');
+  // Debug overlay (only if ?debug=1)
+  let debugOverlay: HTMLElement | null = null;
+  const urlParams = new URLSearchParams(window.location.search);
+  if (urlParams.get('debug') === '1') {
+    debugOverlay = document.createElement('div');
+    debugOverlay.className = 'debug-overlay';
+    debugOverlay.innerHTML = `
+      <div>FPS: <span id="debug-fps">0</span></div>
+      <div>Vision: <span id="debug-vision">loading</span></div>
+      <div>Detector: <span id="debug-detector-delegate">-</span></div>
+      <div>Pose: <span id="debug-pose">0</span>ms</div>
+      <div>Detector: <span id="debug-detector">0</span>ms</div>
+      <div>Error: <span id="debug-error">none</span></div>
+      <div>Events: <span id="debug-events"></span></div>
+    `;
+    uiRoot.appendChild(debugOverlay);
+  }
+
+  // Update debug overlay
+  const updateDebug = debugOverlay
+    ? (data: DebugData) => {
+        const fpsEl = document.getElementById('debug-fps');
+        const visionEl = document.getElementById('debug-vision');
+        const poseEl = document.getElementById('debug-pose');
+        const detectorEl = document.getElementById('debug-detector');
+        const detectorDelegateEl = document.getElementById('debug-detector-delegate');
+        const errorEl = document.getElementById('debug-error');
+        const eventsEl = document.getElementById('debug-events');
+
+        if (fpsEl) fpsEl.textContent = data.fps.toFixed(0);
+        if (visionEl) visionEl.textContent = data.visionStatus;
+        if (poseEl) poseEl.textContent = data.poseMs.toFixed(0);
+        if (detectorEl) detectorEl.textContent = data.detectorMs.toFixed(0);
+        if (detectorDelegateEl) detectorDelegateEl.textContent = data.detectorDelegate;
+        if (errorEl) errorEl.textContent = data.lastError || 'none';
+        if (eventsEl) eventsEl.textContent = data.events.slice(0, 5).join(', ');
       }
-    } else {
-      statusDot.classList.remove('active', 'pulse');
-    }
-  };
-
-  // Set haunting name
-  const setHauntingName = (name: string) => {
-    hauntingChip.textContent = name;
-  };
-
-  // Show reconnect prompt
-  const showReconnectPrompt = (onTap: () => void) => {
-    if (reconnectPrompt) return; // already shown
-
-    reconnectPrompt = document.createElement('div');
-    reconnectPrompt.className = 'reconnect-prompt';
-    
-    const promptText = document.createElement('div');
-    promptText.className = 'reconnect-prompt-text';
-    promptText.textContent = 'The veil is thin. Tap to let them back in.';
-    
-    reconnectPrompt.appendChild(promptText);
-    
-    const handleTap = () => {
-      onTap();
-      hideReconnectPrompt();
-    };
-    
-    reconnectPrompt.addEventListener('click', handleTap);
-    uiRoot.appendChild(reconnectPrompt);
-  };
-
-  // Hide reconnect prompt
-  const hideReconnectPrompt = () => {
-    if (reconnectPrompt) {
-      reconnectPrompt.remove();
-      reconnectPrompt = null;
-    }
-  };
+    : undefined;
 
   // Cleanup
   const cleanup = () => {
@@ -199,10 +220,7 @@ export function createUI(
   };
 
   return {
-    setStatus,
-    setHauntingName,
-    showReconnectPrompt,
-    hideReconnectPrompt,
+    updateDebug,
     cleanup,
   };
 }
@@ -212,32 +230,46 @@ export function showCreditsSheet(): void {
   const sheet = document.createElement('div');
   sheet.className = 'credits-sheet';
   
-  const content = document.createElement('div');
-  content.className = 'credits-content';
+  const panel = document.createElement('div');
+  panel.className = 'credits-panel';
   
   const closeBtn = document.createElement('button');
   closeBtn.className = 'credits-close';
-  closeBtn.innerHTML = '&times;';
+  closeBtn.innerHTML = `
+    <svg viewBox="0 0 10 10" width="20" height="20" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
+      <rect x="2" y="2" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="3" y="3" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="4" y="4" width="2" height="2" fill="#ffd9a0"/>
+      <rect x="6" y="6" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="7" y="7" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="7" y="2" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="6" y="3" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="3" y="6" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="2" y="7" width="1" height="1" fill="#ffd9a0"/>
+    </svg>
+  `;
   closeBtn.setAttribute('aria-label', 'Close');
   
   const title = document.createElement('h2');
   title.className = 'credits-title';
-  title.textContent = 'Credits';
+  title.textContent = 'CREDITS';
   
   const body = document.createElement('div');
   body.className = 'credits-body';
   body.innerHTML = `
-    <p><strong>Live AI transform:</strong> Decart Lucy realtime video model (<a href="https://decart.ai" target="_blank" style="color: inherit;">decart.ai</a>), via the @decartai/sdk (MIT).</p>
-    <p><strong>Creature images:</strong> Original images generated for Hauntblock with Higgsfield (<a href="https://higgsfield.ai" target="_blank" style="color: inherit;">higgsfield.ai</a>) image models, backgrounds removed with Higgsfield.</p>
-    <p><strong>Sound effects:</strong> Original sounds generated for Hauntblock with Mirelo SFX via Higgsfield.</p>
-    <p><strong>3D and shaders:</strong> three.js (MIT).</p>
-    <p><strong>Built with:</strong> Kiro (spec driven development, agents, steering).</p>
+    <p>Pixel world, skeletons, props and creatures: original, built in code for Hauntify.</p>
+    <p>Vision: MediaPipe Object Detector by Google (Apache 2.0).</p>
+    <p>3D: three.js (MIT).</p>
+    <p>Pixel font: Silkscreen by Jason Kottke (SIL Open Font License).</p>
+    <p>Sound effects: generated for Hauntify with ElevenLabs.</p>
+    <p>Music box, drone and synth effects: ported from our teammate's HauntBlock build (MIT).</p>
+    <p>Built with Kiro.</p>
   `;
   
-  content.appendChild(closeBtn);
-  content.appendChild(title);
-  content.appendChild(body);
-  sheet.appendChild(content);
+  panel.appendChild(closeBtn);
+  panel.appendChild(title);
+  panel.appendChild(body);
+  sheet.appendChild(panel);
   
   const close = () => {
     sheet.remove();
@@ -254,72 +286,117 @@ export function showCreditsSheet(): void {
   document.body.appendChild(sheet);
 }
 
-// Capture helper: creates a PNG from the canvas
-export async function captureCanvas(canvas: HTMLCanvasElement): Promise<void> {
-  return new Promise((resolve) => {
-    canvas.toBlob(async (blob) => {
-      if (!blob) {
-        resolve();
-        return;
-      }
+// Capture helper with iPhone fix: render canvas to blob inside render loop
+let captureRequested = false;
+let captureCallback: ((blob: Blob | null) => void) | null = null;
 
-      // Show white flash
-      const flash = document.createElement('div');
-      flash.className = 'white-flash';
-      document.body.appendChild(flash);
-      flash.addEventListener('animationend', () => flash.remove());
+export function requestCapture(callback: (blob: Blob | null) => void): void {
+  captureRequested = true;
+  captureCallback = callback;
+}
 
-      // Try to share if available
-      const file = new File([blob], 'hauntblock.png', { type: 'image/png' });
-      
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({
-            files: [file],
-            title: 'Hauntblock',
-          });
-          resolve();
-          return;
-        } catch (err) {
-          // User cancelled or share failed, fall through to overlay
-        }
-      }
-
-      // Show overlay with image
-      const overlay = document.createElement('div');
-      overlay.className = 'capture-overlay';
-      
-      const img = document.createElement('img');
-      img.className = 'capture-image';
-      img.src = URL.createObjectURL(blob);
-      
-      const instruction = document.createElement('div');
-      instruction.className = 'capture-instruction';
-      instruction.textContent = 'Press and hold to save';
-      
-      const closeBtn = document.createElement('button');
-      closeBtn.className = 'capture-close';
-      closeBtn.innerHTML = '&times;';
-      closeBtn.setAttribute('aria-label', 'Close');
-      
-      overlay.appendChild(img);
-      overlay.appendChild(instruction);
-      overlay.appendChild(closeBtn);
-      
-      const close = () => {
-        overlay.remove();
-        URL.revokeObjectURL(img.src);
-        resolve();
-      };
-      
-      closeBtn.addEventListener('click', close);
-      overlay.addEventListener('click', (e) => {
-        if (e.target === overlay) {
-          close();
-        }
-      });
-      
-      document.body.appendChild(overlay);
+export function checkCapture(renderer: { domElement: HTMLCanvasElement }): void {
+  if (captureRequested && captureCallback) {
+    captureRequested = false;
+    const callback = captureCallback;
+    captureCallback = null;
+    
+    renderer.domElement.toBlob((blob) => {
+      callback(blob);
     }, 'image/png');
+  }
+}
+
+export async function handleCaptureBlob(blob: Blob | null, audio: { playShutter: () => void } | null): Promise<void> {
+  if (!blob) return;
+
+  // Play shutter sound
+  if (audio) {
+    audio.playShutter();
+  }
+
+  // Show white flash
+  const flash = document.createElement('div');
+  flash.className = 'white-flash';
+  document.body.appendChild(flash);
+  flash.addEventListener('animationend', () => flash.remove());
+
+  // Try to share if available
+  const file = new File([blob], 'hauntify.png', { type: 'image/png' });
+  
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({
+        files: [file],
+        title: 'Hauntify',
+      });
+      return;
+    } catch (err) {
+      // User cancelled or share failed, fall through to overlay
+    }
+  }
+
+  // Show overlay with image
+  const overlay = document.createElement('div');
+  overlay.className = 'capture-overlay';
+  
+  const img = document.createElement('img');
+  img.className = 'capture-image';
+  img.src = URL.createObjectURL(blob);
+  
+  const instruction = document.createElement('div');
+  instruction.className = 'capture-instruction';
+  instruction.textContent = 'PRESS AND HOLD TO SAVE';
+  
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'capture-close';
+  closeBtn.innerHTML = `
+    <svg viewBox="0 0 10 10" width="20" height="20" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
+      <rect x="2" y="2" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="3" y="3" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="4" y="4" width="2" height="2" fill="#ffd9a0"/>
+      <rect x="6" y="6" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="7" y="7" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="7" y="2" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="6" y="3" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="3" y="6" width="1" height="1" fill="#ffd9a0"/>
+      <rect x="2" y="7" width="1" height="1" fill="#ffd9a0"/>
+    </svg>
+  `;
+  closeBtn.setAttribute('aria-label', 'Close');
+  
+  overlay.appendChild(img);
+  overlay.appendChild(instruction);
+  overlay.appendChild(closeBtn);
+  
+  const close = () => {
+    overlay.remove();
+    URL.revokeObjectURL(img.src);
+  };
+  
+  closeBtn.addEventListener('click', close);
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) {
+      close();
+    }
   });
+  
+  document.body.appendChild(overlay);
+}
+
+// S4: Kill counter setter
+export function setKillCount(count: number): void {
+  const killCount = document.querySelector('.kill-count') as HTMLElement;
+  if (killCount) {
+    killCount.textContent = count.toString();
+    
+    // Pop animation
+    const counter = document.querySelector('.kill-counter') as HTMLElement;
+    if (counter) {
+      counter.classList.add('pop');
+      setTimeout(() => {
+        counter.classList.remove('pop');
+      }, 150);
+    }
+  }
 }

@@ -8,9 +8,12 @@ export interface GradeControls {
   render: (time: number) => void;
   setRemoteStream: (stream: MediaStream) => void;
   setScare: (value: number) => void;
+  setFxTexture: (texture: THREE.Texture | null) => void;
   cleanup: () => void;
   creatureScene: THREE.Scene;
   perspectiveCamera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer;
+  video: HTMLVideoElement;
 }
 
 export function startGrade(
@@ -47,6 +50,19 @@ export function startGrade(
     100
   );
   perspectiveCamera.position.set(0, 0, 0);
+
+  // Add lights to the creature scene (W5)
+  const hemiLight = new THREE.HemisphereLight(0xb8a8e0, 0x3a2a22, 2.6);
+  creatureScene.add(hemiLight);
+
+  const dirLight = new THREE.DirectionalLight(0xffd6a0, 2.2);
+  dirLight.position.set(-2, 4, 3);
+  creatureScene.add(dirLight);
+
+  // P3: cool back light for rim lighting
+  const rimLight = new THREE.DirectionalLight(0x9fd0ff, 1.4);
+  rimLight.position.set(0, 2, -4);
+  creatureScene.add(rimLight);
   
   // Create video texture from stream
   const video = document.createElement('video');
@@ -57,7 +73,7 @@ export function startGrade(
   video.play();
   
   const videoTexture = new THREE.VideoTexture(video);
-  videoTexture.colorSpace = THREE.NoColorSpace;
+  videoTexture.colorSpace = THREE.SRGBColorSpace;
   
   // Detect front camera
   const videoTrack = stream.getVideoTracks()[0];
@@ -89,9 +105,41 @@ export function startGrade(
   // Create a simple scene for the source quad
   const sourceScene = new THREE.Scene();
   sourceScene.add(sourceMesh);
+
+  // FX canvas quad (W3) - drawn after camera, before 3D
+  let fxMesh: THREE.Mesh | null = null;
+  let fxTexture: THREE.Texture | null = null;
+
+  function setFxTexture(texture: THREE.Texture | null) {
+    fxTexture = texture;
+    if (texture && !fxMesh) {
+      const fxMaterial = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      });
+      const fxGeometry = new THREE.PlaneGeometry(2, 2);
+      fxMesh = new THREE.Mesh(fxGeometry, fxMaterial);
+      fxMesh.frustumCulled = false;
+      sourceScene.add(fxMesh);
+    } else if (fxMesh && texture) {
+      (fxMesh.material as THREE.MeshBasicMaterial).map = texture;
+    } else if (!texture && fxMesh) {
+      sourceScene.remove(fxMesh);
+      fxMesh = null;
+    }
+  }
   
   // Create orthographic camera for full screen quads
   const orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  
+  // Create a default mask texture (1x1 black) - removed, no longer used
+  
+  // Calculate cell and line sizes
+  const pixelRatio = renderer.getPixelRatio();
+  const cellSize = Math.max(2.0, 2.0 * pixelRatio);
+  const lineSize = 1.0;
   
   // Create grade shader material
   const gradeMaterial = new THREE.ShaderMaterial({
@@ -100,9 +148,13 @@ export function startGrade(
     uniforms: {
       uSource: { value: renderTarget.texture },
       uTime: { value: 0 },
-      uIntensity: { value: 1 },
       uScare: { value: 0 },
-      uIsAI: { value: 0 },
+      uCell: { value: cellSize },
+      uLine: { value: lineSize },
+      uResolution: { value: new THREE.Vector2(
+        container.clientWidth * pixelRatio,
+        container.clientHeight * pixelRatio
+      ) },
     },
   });
   
@@ -135,6 +187,13 @@ export function startGrade(
     
     // Update screen aspect
     sourceMaterial.uniforms.uScreenAspect.value = width / height;
+    
+    // Update resolution and pixel sizes
+    const cellSize = Math.max(2.0, 2.0 * pixelRatio);
+    const lineSize = 1.0;
+    gradeMaterial.uniforms.uCell.value = cellSize;
+    gradeMaterial.uniforms.uLine.value = lineSize;
+    gradeMaterial.uniforms.uResolution.value.set(width * pixelRatio, height * pixelRatio);
   };
   window.addEventListener('resize', handleResize);
   
@@ -184,10 +243,9 @@ export function startGrade(
     aiVideo.play();
     
     aiVideoTexture = new THREE.VideoTexture(aiVideo);
-    aiVideoTexture.colorSpace = THREE.NoColorSpace;
+    aiVideoTexture.colorSpace = THREE.SRGBColorSpace;
     
     sourceMaterial.uniforms.uSourceAI.value = aiVideoTexture;
-    gradeMaterial.uniforms.uIsAI.value = 1;
     crossfadeStart = performance.now();
   };
   
@@ -219,8 +277,11 @@ export function startGrade(
     render,
     setRemoteStream,
     setScare,
+    setFxTexture,
     cleanup,
     creatureScene,
     perspectiveCamera,
+    renderer,
+    video,
   };
 }
