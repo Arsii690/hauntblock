@@ -12,7 +12,7 @@
   - Requirements: 3
   - Done when npm test, npm run typecheck and npm run build pass, and each listed property has a fast-check test named with its number (for example "PW1: ...") that uses numRuns 200. Add at least one unit test per function checking a known input/output pair. PW13 has three unit tests checking cameraFovDeg examples.
 
-- [ ] 3. Still depth in the worker with wasm fallback
+- [x] 3. Still depth in the worker with wasm fallback
   - Update: src/filter/depth-worker.ts (extend with { kind: 'still', bitmap } request; device choice: webgpu + fp16 only when requestAdapter() returns an adapter with shader-f16, else wasm + q8; if the webgpu attempt throws while loading or on its first run, dispose it and retry once with wasm + q8 on the same RawImage; on still request, draw bitmap to OffscreenCanvas, call RawImage.fromCanvas, close bitmap, run pipeline, post { kind: 'stillDepth', width, height, data } transferring data.buffer with typed post alias), src/modes/live-filter.ts (the stop function also terminates its depth worker, so two copies of the model are never resident)
   - Properties: none
   - Requirements: 2

@@ -300,6 +300,10 @@ export function startFilter(
     depthTexture?.dispose();
 
     // Terminate depth worker
+    if (depthWorker) {
+      depthWorker.terminate();
+      depthWorker = null;
+    }
     stopDepthWorkerFn?.();
 
     filterState = null;
