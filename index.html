@@ -3,26 +3,37 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Hauntblock: your world, stitched into blocks</title>
-    <meta name="description" content="A spooky-cozy block-building experience. Turn your camera into stitched blocks, walk inside a photo, or build anywhere. No accounts, no servers, runs in your browser.">
-    <meta name="theme-color" content="#1C1528">
+    <title>Hauntblock</title>
+    <meta name="description" content="A live photoreal horror film in your browser. Turn your camera into a haunted world with creatures that stalk, run and jumpscare.">
+    <meta name="theme-color" content="#0a080f">
     
-    <meta property="og:title" content="Hauntblock: your world, stitched into blocks">
-    <meta property="og:description" content="A spooky-cozy block-building experience. Turn your camera into stitched blocks, walk inside a photo, or build anywhere. No accounts, no servers, runs in your browser.">
+    <meta property="og:title" content="Hauntblock">
+    <meta property="og:description" content="A live photoreal horror film in your browser.">
     <meta property="og:url" content="https://arsii690.github.io/hauntblock/">
     <meta property="og:image" content="https://arsii690.github.io/hauntblock/og.png">
     <meta property="og:type" content="website">
     
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Hauntblock: your world, stitched into blocks">
-    <meta name="twitter:description" content="A spooky-cozy block-building experience. Turn your camera into stitched blocks, walk inside a photo, or build anywhere.">
+    <meta name="twitter:title" content="Hauntblock">
+    <meta name="twitter:description" content="A live photoreal horror film in your browser.">
     <meta name="twitter:image" content="https://arsii690.github.io/hauntblock/og.png">
     
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <style>
+      body {
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: #0a080f;
+      }
+      #app {
+        position: fixed;
+        inset: 0;
+      }
+    </style>
   </head>
   <body>
     <div id="app"></div>
-    <div id="overlay"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

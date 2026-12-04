@@ -1,3 +1,5 @@
+Superseded by .kiro/specs/live-haunt (the owner's pivot on 4 Dec 2026).
+
 # Requirements: Polish
 
 ## Overview

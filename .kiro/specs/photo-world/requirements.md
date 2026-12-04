@@ -1,3 +1,5 @@
+Superseded by .kiro/specs/live-haunt (the owner's pivot on 4 Dec 2026).
+
 # Introduction
 
 Hauntblock Photo world turns any photo into an explorable 3D block world. Players take or choose a photo, see it transform into perspective-fitted stitched blocks with the Hollow glowing through any gaps, walk through the world, build and unpick blocks, knock out pieces of the photo to reveal the Hollow, and meet shy candle ghosts. The experience runs in a web browser on every modern phone and laptop, iPhone included. Minimum: iOS 16.4 Safari, Chrome 121 on Android, current desktop Chrome, Safari and Firefox.

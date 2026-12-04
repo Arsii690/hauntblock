@@ -1,3 +1,5 @@
+Superseded by .kiro/specs/live-haunt (the owner's pivot on 4 Dec 2026).
+
 # Introduction
 
 Hauntblock live filter turns the phone or laptop camera into a spooky-cozy block view in real time. Players see their room and themselves restyled into soft stitched blocks in Hauntblock's palette. The filter replaces live room AR, which only worked on some Android phones. Every modern phone and laptop with a camera can now experience Hauntblock.

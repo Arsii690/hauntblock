@@ -1,3 +1,5 @@
+Superseded by .kiro/specs/live-haunt (the owner's pivot on 4 Dec 2026).
+
 # Introduction
 
 **Note: This spec describes stage 1, which included live room AR (WebXR immersive-ar). Live room AR was removed by the owner's pivot. It only worked on some Android phones. The product now has a home screen with three parts: Live filter (camera restyled into blocks), Photo world (coming later) and Build anywhere (the Play Anywhere mode described here).**

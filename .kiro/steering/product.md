@@ -4,17 +4,10 @@ inclusion: always
 
 # Product
 
-Hauntblock is a spooky-cozy block-building experience that runs in a web browser on every modern phone and laptop.
+Hauntblock turns the phone or laptop camera into a live, photoreal horror film. Real people and objects are rewritten in real time into their haunted versions, and original photoreal creatures stalk the room, run at the camera and jumpscare, with sound for everything.
 
-The product has three parts, reached from a home screen:
+The app opens straight into the experience with no menu. The first frame appears in under one second. Five haunting styles (The Rot, Bone Court, The Taken, Hallows, The Drowned) transform the camera feed via Decart's realtime AI model. When the AI is unavailable or the user has no API key, a local cinematic horror grade runs instead.
 
-1. Live filter: the phone or laptop camera, restyled live into Hauntblock's stitched-block look, people included. Capture produces an image for Photo world.
-2. Photo world (coming later): a photo becomes an explorable 3D block world.
-3. Build anywhere: a block sandbox with mouse or touch. Place, stack, unpick, undo, clear, save and open files.
-
-Live room AR (WebXR immersive-ar) was removed by the owner. It only worked on some Android phones. Everything now works on every modern phone and laptop, iPhone included.
-
-- Stages: 1 simple block building (done); 2 live filter (current). Build only the stage that the current spec describes.
 - Never claim depth scanning, health or learning benefits, that it works in every room, or that it is the first of its kind.
-- Privacy: no accounts, no servers, no analytics, nothing uploaded. Camera images are never saved.
-- Comfort: no flashing more than three times per second. Respect reduced motion.
+- Privacy: no accounts, no servers, no analytics, nothing uploaded. Camera images are never saved. The Decart API key is supplied by the user or deployment environment (GitHub secret for the hosted version).
+- Comfort: no flashing more than three times per second. Respect reduced motion (no screen shake, no lunge zoom, no flashes; creatures still appear).
