@@ -34,7 +34,7 @@ import { createHollow } from '../scene/hollow';
 import { addAtmosphere } from '../scene/atmosphere';
 import { buildSpatialHash, distanceToBox } from '../world/collision';
 import { deviceOrientationToQuaternion } from '../world/device-orientation';
-import { chooseWanderTarget, fleeDirection } from '../world/ghost-ai';
+import { chooseWanderTarget, fleeDirection, ghostRegion, GhostRegion } from '../world/ghost-ai';
 import { BlockWorld } from '../core/world';
 import { BlocksMesh } from '../scene/blocks-mesh';
 import { createBlockMaterials } from '../scene/block-textures';
@@ -186,6 +186,12 @@ export function startPhotoWorld(
 
       const { lantern } = addAtmosphere(scene);
 
+      // Compute ghost region once based on terrain
+      const region = ghostRegion(blocks);
+      
+      // Cache visible terrain blocks
+      let visibleTerrainBlocks = blocks.slice();
+
       const dustPositions: number[] = [];
       for (let i = 0; i < 300; i++) {
         const x = (Math.random() - 0.5) * 8;
@@ -298,28 +304,22 @@ export function startPhotoWorld(
         return { group, state };
       };
 
-      const findValidGhostPosition = (index: number): { x: number; y: number; z: number } => {
-        // Calculate median terrain distance
-        const distances = blocks.map(b => Math.abs(b.position.z));
-        distances.sort((a, b) => a - b);
-        const medianDist = distances[Math.floor(distances.length / 2)];
-        
-        // First two ghosts start in camera's view
+      const findValidGhostPosition = (index: number, region: GhostRegion): { x: number; y: number; z: number } => {
+        // First two ghosts start in the middle third of the view horizontally
         if (index < 2) {
-          const maxDist = medianDist * 0.7;
-          const minDist = 1.2;
+          const horizontalWidth = region.maxX - region.minX;
+          const middleThirdStart = region.minX + horizontalWidth / 3;
+          const middleThirdEnd = region.maxX - horizontalWidth / 3;
           
           for (let attempt = 0; attempt < 100; attempt++) {
-            // Random position within view cone
-            const angle = (Math.random() - 0.5) * (60 * Math.PI / 180);
-            const dist = minDist + Math.random() * (maxDist - minDist);
-            const x = Math.sin(angle) * dist * 0.5;
-            const z = -dist;
-            const y = (Math.random() - 0.5) * 0.8;
+            const x = middleThirdStart + Math.random() * (middleThirdEnd - middleThirdStart);
+            const y = region.minY + Math.random() * (region.maxY - region.minY);
+            const z = region.minZ + Math.random() * (region.maxZ - region.minZ);
+            const point = { x, y, z };
             
             // Check it's not too close to terrain
             let valid = true;
-            for (const block of blocks) {
+            for (const block of visibleTerrainBlocks) {
               const dx = x - block.position.x;
               const dy = y - block.position.y;
               const dz = z - block.position.z;
@@ -330,19 +330,19 @@ export function startPhotoWorld(
               }
             }
             
-            if (valid) return { x, y, z };
+            if (valid) return point;
           }
         }
         
-        // Other ghosts can be anywhere valid
+        // Other ghosts can be anywhere valid in the region
         for (let attempt = 0; attempt < 100; attempt++) {
-          const x = (Math.random() - 0.5) * 6;
-          const y = Math.random() * 2 + 0.5;
-          const z = (Math.random() - 0.5) * 4;
+          const x = region.minX + Math.random() * (region.maxX - region.minX);
+          const y = region.minY + Math.random() * (region.maxY - region.minY);
+          const z = region.minZ + Math.random() * (region.maxZ - region.minZ);
           const point = { x, y, z };
           
           let valid = true;
-          for (const block of blocks) {
+          for (const block of visibleTerrainBlocks) {
             const dx = x - block.position.x;
             const dy = y - block.position.y;
             const dz = z - block.position.z;
@@ -356,12 +356,17 @@ export function startPhotoWorld(
           if (valid) return point;
         }
         
-        return { x: 0, y: 1.5, z: -1 };
+        // Fallback to center of region
+        return { 
+          x: (region.minX + region.maxX) / 2, 
+          y: (region.minY + region.maxY) / 2, 
+          z: (region.minZ + region.maxZ) / 2 
+        };
       };
 
       const ghosts: { group: Group; state: GhostState }[] = [];
       for (let i = 0; i < 4; i++) {
-        const pos = findValidGhostPosition(i);
+        const pos = findValidGhostPosition(i, region);
         const ghost = createGhost(pos.x, pos.y, pos.z);
         ghosts.push(ghost);
         scene.add(ghost.group);
@@ -672,6 +677,8 @@ export function startPhotoWorld(
                     if (undoHistory.length > 500) {
                       undoHistory.shift();
                     }
+                    // Update visible terrain blocks cache
+                    visibleTerrainBlocks = blocks.filter(b => !terrainMesh.isHidden(b.cellIndex));
                   }
                 }
               }
@@ -858,7 +865,8 @@ export function startPhotoWorld(
               ghost.state.target = fleeDirection(
                 { x: ghost.group.position.x, y: ghost.state.baseY, z: ghost.group.position.z },
                 playerPos,
-                blocks.filter(b => !terrainMesh.isHidden(b.cellIndex)),
+                visibleTerrainBlocks,
+                region,
                 Math.random
               );
             } else if (distToPlayer > 2 && ghost.state.mode === 'flee') {
@@ -874,7 +882,8 @@ export function startPhotoWorld(
               )) {
                 ghost.state.target = chooseWanderTarget(
                   { x: ghost.group.position.x, y: ghost.state.baseY, z: ghost.group.position.z },
-                  blocks.filter(b => !terrainMesh.isHidden(b.cellIndex)),
+                  visibleTerrainBlocks,
+                  region,
                   Math.random
                 );
               }
@@ -987,6 +996,8 @@ export function startPhotoWorld(
         if (step.terrainCellIndex !== null) {
           // Restore terrain block
           terrainMesh.show(step.terrainCellIndex);
+          // Update visible terrain blocks cache
+          visibleTerrainBlocks = blocks.filter(b => !terrainMesh.isHidden(b.cellIndex));
         }
       };
 

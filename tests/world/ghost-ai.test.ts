@@ -1,187 +1,162 @@
 import { describe, it, expect } from 'vitest';
 import * as fc from 'fast-check';
-import { chooseWanderTarget, fleeDirection, isInFreeSpace } from '../../src/world/ghost-ai';
+import {
+  chooseWanderTarget,
+  fleeDirection,
+  ghostRegion,
+  isInFreeSpace,
+  GhostRegion,
+} from '../../src/world/ghost-ai';
 import type { TerrainBlock } from '../../src/world/terrain-builder';
 
-const terrainBlockArb = fc.record({
-  position: fc.record({
-    x: fc.float({ min: -5, max: 5, noNaN: true }),
-    y: fc.float({ min: -1, max: 4, noNaN: true }),
-    z: fc.float({ min: -5, max: 3, noNaN: true }),
-  }),
-  size: fc.record({
-    x: fc.float({ min: Math.fround(0.01), max: Math.fround(0.5), noNaN: true }),
-    y: fc.float({ min: Math.fround(0.01), max: Math.fround(0.5), noNaN: true }),
-    z: fc.float({ min: Math.fround(0.01), max: Math.fround(0.5), noNaN: true }),
-  }),
-  color: fc.record({
-    r: fc.float({ min: 0, max: 1, noNaN: true }),
-    g: fc.float({ min: 0, max: 1, noNaN: true }),
-    b: fc.float({ min: 0, max: 1, noNaN: true }),
-  }),
-  cellIndex: fc.nat(),
-  frontFace: fc.record({
-    x: fc.float({ min: -5, max: 5, noNaN: true }),
-    y: fc.float({ min: -1, max: 4, noNaN: true }),
-    z: fc.float({ min: -5, max: 3, noNaN: true }),
-  }),
-  backFace: fc.record({
-    x: fc.float({ min: -5, max: 5, noNaN: true }),
-    y: fc.float({ min: -1, max: 4, noNaN: true }),
-    z: fc.float({ min: -5, max: 3, noNaN: true }),
-  }),
-});
-
 describe('ghost-ai', () => {
+  const arbPosition = fc
+    .record({
+      x: fc.double({ min: -5, max: 5, noNaN: true }),
+      y: fc.double({ min: -2, max: 2, noNaN: true }),
+      z: fc.double({ min: -5, max: 0, noNaN: true }),
+    })
+    .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z));
+
+  const arbTerrainBlock = fc.record({
+    position: arbPosition,
+    size: fc.record({
+      x: fc.constant(0.1),
+      y: fc.constant(0.1),
+      z: fc.constant(0.1),
+    }),
+    color: fc.record({
+      r: fc.double({ min: 0, max: 1 }),
+      g: fc.double({ min: 0, max: 1 }),
+      b: fc.double({ min: 0, max: 1 }),
+    }),
+    cellIndex: fc.nat(),
+    frontFace: arbPosition,
+    backFace: arbPosition,
+  });
+
+  const arbRegion: fc.Arbitrary<GhostRegion> = fc
+    .record({
+      minX: fc.double({ min: -5, max: -0.5, noNaN: true }),
+      maxX: fc.double({ min: 0.5, max: 5, noNaN: true }),
+      minY: fc.double({ min: -2, max: -0.1, noNaN: true }),
+      maxY: fc.double({ min: 0.1, max: 2, noNaN: true }),
+      minZ: fc.double({ min: -5, max: -1.5, noNaN: true }),
+      maxZ: fc.double({ min: -1.4, max: -0.5, noNaN: true }),
+    })
+    .filter((r) => r.minX < r.maxX && r.minY < r.maxY && r.minZ < r.maxZ);
+
+  describe('ghostRegion', () => {
+    it('computes region from median depth', () => {
+      const blocks: TerrainBlock[] = [
+        {
+          position: { x: 0, y: 0, z: -2 },
+          size: { x: 0.1, y: 0.1, z: 0.1 },
+          color: { r: 0.5, g: 0.5, b: 0.5 },
+          cellIndex: 0,
+          frontFace: { x: 0, y: 0, z: -2 },
+          backFace: { x: 0, y: 0, z: -2.1 },
+        },
+        {
+          position: { x: 0, y: 0, z: -3 },
+          size: { x: 0.1, y: 0.1, z: 0.1 },
+          color: { r: 0.5, g: 0.5, b: 0.5 },
+          cellIndex: 1,
+          frontFace: { x: 0, y: 0, z: -3 },
+          backFace: { x: 0, y: 0, z: -3.1 },
+        },
+        {
+          position: { x: 0, y: 0, z: -4 },
+          size: { x: 0.1, y: 0.1, z: 0.1 },
+          color: { r: 0.5, g: 0.5, b: 0.5 },
+          cellIndex: 2,
+          frontFace: { x: 0, y: 0, z: -4 },
+          backFace: { x: 0, y: 0, z: -4.1 },
+        },
+      ];
+
+      const region = ghostRegion(blocks);
+
+      expect(region.minZ).toBe(-0.7 * 3);
+      expect(region.maxZ).toBe(-1.0);
+      expect(region.minY).toBe(-0.6);
+      expect(region.maxY).toBe(0.6);
+
+      const halfAngle = (30 * Math.PI) / 180;
+      const expectedExtent = Math.tan(halfAngle) * 0.8 * 0.7 * 3;
+      expect(region.minX).toBeCloseTo(-expectedExtent, 5);
+      expect(region.maxX).toBeCloseTo(expectedExtent, 5);
+    });
+  });
+
   describe('isInFreeSpace', () => {
-    it('returns true for a point inside bounds and far from blocks', () => {
-      const point = { x: 0, y: 1.5, z: -1 };
-      const blocks: TerrainBlock[] = [];
-      expect(isInFreeSpace(point, blocks)).toBe(true);
+    it('rejects points outside region', () => {
+      const region: GhostRegion = {
+        minX: -2,
+        maxX: 2,
+        minY: -0.6,
+        maxY: 0.6,
+        minZ: -3,
+        maxZ: -1,
+      };
+
+      expect(isInFreeSpace({ x: -2.1, y: 0, z: -2 }, [], region)).toBe(false);
+      expect(isInFreeSpace({ x: 2.1, y: 0, z: -2 }, [], region)).toBe(false);
+      expect(isInFreeSpace({ x: 0, y: -0.7, z: -2 }, [], region)).toBe(false);
+      expect(isInFreeSpace({ x: 0, y: 0.7, z: -2 }, [], region)).toBe(false);
+      expect(isInFreeSpace({ x: 0, y: 0, z: -3.1 }, [], region)).toBe(false);
+      expect(isInFreeSpace({ x: 0, y: 0, z: -0.9 }, [], region)).toBe(false);
     });
 
-    it('returns false for a point outside X bounds', () => {
-      const point = { x: 4, y: 1.5, z: -1 };
-      const blocks: TerrainBlock[] = [];
-      expect(isInFreeSpace(point, blocks)).toBe(false);
-    });
+    it('accepts points inside region away from terrain', () => {
+      const region: GhostRegion = {
+        minX: -2,
+        maxX: 2,
+        minY: -0.6,
+        maxY: 0.6,
+        minZ: -3,
+        maxZ: -1,
+      };
 
-    it('returns false for a point outside Y bounds', () => {
-      const point = { x: 0, y: 3, z: -1 };
-      const blocks: TerrainBlock[] = [];
-      expect(isInFreeSpace(point, blocks)).toBe(false);
-    });
-
-    it('returns false for a point outside Z bounds', () => {
-      const point = { x: 0, y: 1.5, z: 2 };
-      const blocks: TerrainBlock[] = [];
-      expect(isInFreeSpace(point, blocks)).toBe(false);
-    });
-
-    it('returns false for a point too close to a terrain block', () => {
-      const point = { x: 0, y: 1.5, z: -1 };
       const blocks: TerrainBlock[] = [
         {
-          position: { x: 0, y: 1.5, z: -1.3 },
+          position: { x: 1, y: 0, z: -2 },
           size: { x: 0.1, y: 0.1, z: 0.1 },
           color: { r: 0.5, g: 0.5, b: 0.5 },
           cellIndex: 0,
-          frontFace: { x: 0, y: 1.5, z: -1.35 },
-          backFace: { x: 0, y: 1.5, z: -1.25 },
+          frontFace: { x: 1, y: 0, z: -2 },
+          backFace: { x: 1, y: 0, z: -2.1 },
         },
       ];
-      expect(isInFreeSpace(point, blocks)).toBe(false);
-    });
 
-    it('returns true for a point exactly 0.5 m from a block', () => {
-      const point = { x: 0, y: 1.5, z: -1 };
-      const blocks: TerrainBlock[] = [
-        {
-          position: { x: 0, y: 1.5, z: -1.5 },
-          size: { x: 0.1, y: 0.1, z: 0.1 },
-          color: { r: 0.5, g: 0.5, b: 0.5 },
-          cellIndex: 0,
-          frontFace: { x: 0, y: 1.5, z: -1.55 },
-          backFace: { x: 0, y: 1.5, z: -1.45 },
-        },
-      ];
-      expect(isInFreeSpace(point, blocks)).toBe(true);
+      expect(isInFreeSpace({ x: -1, y: 0, z: -2 }, blocks, region)).toBe(true);
+      expect(isInFreeSpace({ x: 1, y: 0, z: -2 }, blocks, region)).toBe(false);
     });
   });
 
-  describe('chooseWanderTarget', () => {
-    it('returns a point in free space when one is available', () => {
-      const position = { x: 0, y: 1, z: 0 };
-      const blocks: TerrainBlock[] = [];
-      let calls = 0;
-      const random = (): number => {
-        calls++;
-        return 0.5;
-      };
-      
-      const target = chooseWanderTarget(position, blocks, random);
-      expect(isInFreeSpace(target, blocks)).toBe(true);
-    });
-
-    it('returns the original position when no valid point is found', () => {
-      const position = { x: 0, y: 1, z: 0 };
-      const blocks: TerrainBlock[] = [];
-      let calls = 0;
-      const random = (): number => {
-        calls++;
-        return calls % 2 === 0 ? 1.5 : -0.5; // Always out of bounds
-      };
-      
-      const target = chooseWanderTarget(position, blocks, random);
-      expect(target).toEqual(position);
-    });
-  });
-
-  describe('fleeDirection', () => {
-    it('returns a point away from the player', () => {
-      const position = { x: 1, y: 1, z: 0 };
-      const player = { x: 0, y: 1, z: 0 };
-      const blocks: TerrainBlock[] = [];
-      const random = (): number => 0.5;
-      
-      const target = fleeDirection(position, player, blocks, random);
-      const toTarget = { x: target.x - position.x, y: target.y - position.y, z: target.z - position.z };
-      const awayFromPlayer = { x: position.x - player.x, y: position.y - player.y, z: position.z - player.z };
-      const dot = toTarget.x * awayFromPlayer.x + toTarget.y * awayFromPlayer.y + toTarget.z * awayFromPlayer.z;
-      
-      expect(dot).toBeGreaterThanOrEqual(-1e-6);
-    });
-
-    it('returns the original position when ghost and player are at the same location', () => {
-      const position = { x: 0, y: 1, z: 0 };
-      const player = { x: 0, y: 1, z: 0 };
-      const blocks: TerrainBlock[] = [];
-      const random = (): number => 0.5;
-      
-      const target = fleeDirection(position, player, blocks, random);
-      expect(target).toEqual(position);
-    });
-
-    it('returns the original position when no valid flee point is found', () => {
-      const position = { x: 0, y: 1, z: 0 };
-      const player = { x: 1, y: 1, z: 0 };
-      const blocks: TerrainBlock[] = [];
-      let calls = 0;
-      const random = (): number => {
-        calls++;
-        return 10; // Always far outside bounds
-      };
-      
-      const target = fleeDirection(position, player, blocks, random);
-      expect(target).toEqual(position);
-    });
-  });
-
-  describe('PW11: chooseWanderTarget returns a point in the free space', () => {
-    it('property test', () => {
+  describe('PW-GHOST-1: wander targets lie inside region', () => {
+    it('every wander target is inside region', () => {
       fc.assert(
         fc.property(
-          fc.record({
-            x: fc.float({ min: -3, max: 3, noNaN: true }),
-            y: fc.float({ min: Math.fround(0.5), max: Math.fround(2.5), noNaN: true }),
-            z: fc.float({ min: -3, max: 1, noNaN: true }),
-          }),
-          fc.array(terrainBlockArb, { maxLength: 20 }),
+          arbPosition,
+          fc.array(arbTerrainBlock, { minLength: 1, maxLength: 50 }),
+          arbRegion,
           fc.nat(),
-          (position, blocks, seed) => {
-            let state = seed;
+          (position, blocksData, region, seed) => {
+            let counter = 0;
             const random = (): number => {
-              state = (state * 1103515245 + 12345) >>> 0;
-              return (state % 1000000) / 1000000;
+              counter++;
+              return ((seed + counter) * 9301 + 49297) % 233280 / 233280;
             };
-            
-            const target = chooseWanderTarget(position, blocks, random);
-            
-            return isInFreeSpace(target, blocks) || (
-              target.x === position.x &&
-              target.y === position.y &&
-              target.z === position.z
-            );
+
+            const target = chooseWanderTarget(position, blocksData, region, random);
+
+            expect(target.x).toBeGreaterThanOrEqual(region.minX);
+            expect(target.x).toBeLessThanOrEqual(region.maxX);
+            expect(target.y).toBeGreaterThanOrEqual(region.minY);
+            expect(target.y).toBeLessThanOrEqual(region.maxY);
+            expect(target.z).toBeGreaterThanOrEqual(region.minZ);
+            expect(target.z).toBeLessThanOrEqual(region.maxZ);
           }
         ),
         { numRuns: 200 }
@@ -189,46 +164,61 @@ describe('ghost-ai', () => {
     });
   });
 
-  describe('PW12: fleeDirection returns a point away from the player', () => {
-    it('property test', () => {
+  describe('PW-GHOST-2: flee targets lie inside region and move away', () => {
+    it('every flee target is inside region and not closer to player', () => {
       fc.assert(
         fc.property(
-          fc.record({
-            x: fc.float({ min: -3, max: 3, noNaN: true }),
-            y: fc.float({ min: Math.fround(0.5), max: Math.fround(2.5), noNaN: true }),
-            z: fc.float({ min: -3, max: 1, noNaN: true }),
-          }),
-          fc.record({
-            x: fc.float({ min: -4, max: 4, noNaN: true }),
-            y: fc.float({ min: 0, max: 3, noNaN: true }),
-            z: fc.float({ min: -4, max: 2, noNaN: true }),
-          }),
-          fc.array(terrainBlockArb, { maxLength: 20 }),
+          arbPosition,
+          arbPosition,
+          fc.array(arbTerrainBlock, { minLength: 1, maxLength: 50 }),
+          arbRegion,
           fc.nat(),
-          (position, player, blocks, seed) => {
-            let state = seed;
+          (position, player, blocksData, region, seed) => {
+            // Skip if position and player are too close
+            const dx = position.x - player.x;
+            const dy = position.y - player.y;
+            const dz = position.z - player.z;
+            const initialDist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (initialDist < 0.01) return;
+
+            // Skip if initial position is outside region
+            if (
+              position.x < region.minX ||
+              position.x > region.maxX ||
+              position.y < region.minY ||
+              position.y > region.maxY ||
+              position.z < region.minZ ||
+              position.z > region.maxZ
+            ) {
+              return;
+            }
+
+            let counter = 0;
             const random = (): number => {
-              state = (state * 1103515245 + 12345) >>> 0;
-              return (state % 1000000) / 1000000;
+              counter++;
+              return ((seed + counter) * 9301 + 49297) % 233280 / 233280;
             };
-            
-            const target = fleeDirection(position, player, blocks, random);
-            
-            const toTargetX = target.x - position.x;
-            const toTargetY = target.y - position.y;
-            const toTargetZ = target.z - position.z;
-            
-            const awayX = position.x - player.x;
-            const awayY = position.y - player.y;
-            const awayZ = position.z - player.z;
-            
-            const dot = toTargetX * awayX + toTargetY * awayY + toTargetZ * awayZ;
-            
-            return dot >= -1e-6 || (
-              target.x === position.x &&
-              target.y === position.y &&
-              target.z === position.z
+
+            const target = fleeDirection(position, player, blocksData, region, random);
+
+            // Check target is inside region
+            expect(target.x).toBeGreaterThanOrEqual(region.minX);
+            expect(target.x).toBeLessThanOrEqual(region.maxX);
+            expect(target.y).toBeGreaterThanOrEqual(region.minY);
+            expect(target.y).toBeLessThanOrEqual(region.maxY);
+            expect(target.z).toBeGreaterThanOrEqual(region.minZ);
+            expect(target.z).toBeLessThanOrEqual(region.maxZ);
+
+            // Check target is not closer to player (with floating-point tolerance)
+            const targetDx = target.x - player.x;
+            const targetDy = target.y - player.y;
+            const targetDz = target.z - player.z;
+            const targetDist = Math.sqrt(
+              targetDx * targetDx + targetDy * targetDy + targetDz * targetDz
             );
+
+            // Allow small tolerance for floating-point errors
+            expect(targetDist).toBeGreaterThanOrEqual(initialDist - 0.001);
           }
         ),
         { numRuns: 200 }

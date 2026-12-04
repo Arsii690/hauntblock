@@ -1,28 +1,69 @@
 import type { TerrainBlock } from './terrain-builder';
 
+export interface GhostRegion {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export function ghostRegion(blocks: readonly TerrainBlock[]): GhostRegion {
+  const distances = blocks.map(b => Math.abs(b.position.z));
+  distances.sort((a, b) => a - b);
+  const medianDepth = distances[Math.floor(distances.length / 2)] || 1.0;
+  
+  const minZ = -0.7 * medianDepth;
+  const maxZ = -1.0;
+  
+  const minY = -0.6;
+  const maxY = 0.6;
+  
+  const halfAngle = 30 * Math.PI / 180;
+  const horizontalExtent = Math.tan(halfAngle) * 0.8 * Math.abs(minZ);
+  const minX = -horizontalExtent;
+  const maxX = horizontalExtent;
+  
+  return { minX, maxX, minY, maxY, minZ, maxZ };
+}
+
+function clampToRegion(
+  point: { x: number; y: number; z: number },
+  region: GhostRegion
+): { x: number; y: number; z: number } {
+  return {
+    x: Math.max(region.minX, Math.min(region.maxX, point.x)),
+    y: Math.max(region.minY, Math.min(region.maxY, point.y)),
+    z: Math.max(region.minZ, Math.min(region.maxZ, point.z)),
+  };
+}
+
 export function chooseWanderTarget(
   position: { x: number; y: number; z: number },
   terrainBlocks: readonly TerrainBlock[],
+  region: GhostRegion,
   random: () => number
 ): { x: number; y: number; z: number } {
   for (let attempt = 0; attempt < 50; attempt++) {
-    const x = random() * 6 - 3;
-    const y = random() * 2 + 0.5;
-    const z = random() * 4 - 3;
+    const x = region.minX + random() * (region.maxX - region.minX);
+    const y = region.minY + random() * (region.maxY - region.minY);
+    const z = region.minZ + random() * (region.maxZ - region.minZ);
     const point = { x, y, z };
     
-    if (isInFreeSpace(point, terrainBlocks)) {
+    if (isInFreeSpace(point, terrainBlocks, region)) {
       return point;
     }
   }
   
-  return position;
+  return clampToRegion(position, region);
 }
 
 export function fleeDirection(
   position: { x: number; y: number; z: number },
   player: { x: number; y: number; z: number },
   terrainBlocks: readonly TerrainBlock[],
+  region: GhostRegion,
   random: () => number
 ): { x: number; y: number; z: number } {
   const dx = position.x - player.x;
@@ -31,7 +72,7 @@ export function fleeDirection(
   const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
   
   if (dist < 1e-6) {
-    return position;
+    return clampToRegion(position, region);
   }
   
   const dirX = dx / dist;
@@ -48,21 +89,30 @@ export function fleeDirection(
     const z = position.z + dirZ * 1.5 + offsetZ;
     const point = { x, y, z };
     
-    if (isInFreeSpace(point, terrainBlocks)) {
-      return point;
+    if (isInFreeSpace(point, terrainBlocks, region)) {
+      const fleeDistToPlayer = Math.sqrt(
+        (point.x - player.x) ** 2 +
+        (point.y - player.y) ** 2 +
+        (point.z - player.z) ** 2
+      );
+      
+      if (fleeDistToPlayer >= dist) {
+        return point;
+      }
     }
   }
   
-  return position;
+  return clampToRegion(position, region);
 }
 
 export function isInFreeSpace(
   point: { x: number; y: number; z: number },
-  terrainBlocks: readonly TerrainBlock[]
+  terrainBlocks: readonly TerrainBlock[],
+  region: GhostRegion
 ): boolean {
-  if (point.x < -3 || point.x > 3) return false;
-  if (point.y < 0.5 || point.y > 2.5) return false;
-  if (point.z < -3 || point.z > 1) return false;
+  if (point.x < region.minX || point.x > region.maxX) return false;
+  if (point.y < region.minY || point.y > region.maxY) return false;
+  if (point.z < region.minZ || point.z > region.maxZ) return false;
   
   for (const block of terrainBlocks) {
     const dx = point.x - block.position.x;
